@@ -1,0 +1,62 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "minifleet"
+dynamic = ["version"]
+description = "Run a few Apple Silicon Mac minis as a pool of local LLM helpers for coding agents: model staging, a sticky router and a status dashboard, managed from one Linux box."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ictashik" }]
+keywords = ["llm", "ollama", "apple-silicon", "mac-mini", "homelab", "load-balancer", "opencode", "coding-agents", "local-llm"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: System Administrators",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: System :: Clustering",
+  "Topic :: System :: Monitoring",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/ictashik/minifleet"
+Documentation = "https://github.com/ictashik/minifleet/tree/main/docs"
+Issues = "https://github.com/ictashik/minifleet/issues"
+Changelog = "https://github.com/ictashik/minifleet/blob/main/CHANGELOG.md"
+
+[project.scripts]
+minifleet = "minifleet.cli:main"
+
+[tool.hatch.version]
+path = "src/minifleet/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/minifleet"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "docs", "README.md", "LICENSE", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM"]
+ignore = ["SIM105", "SIM108"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

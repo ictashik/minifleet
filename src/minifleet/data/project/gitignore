@@ -1,0 +1,16 @@
+# secrets and local settings
+.env
+.env.*
+# downloads and raw data stay out of git (see AGENTS.md §2.6)
+data/raw/
+third_party/
+# build and tool caches
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
+dist/
+build/
+.pytest_cache/
+.DS_Store

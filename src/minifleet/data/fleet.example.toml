@@ -1,0 +1,113 @@
+# minifleet inventory: the one file every minifleet command reads.
+# Location: --config, else $MINIFLEET_CONFIG, else ~/.config/minifleet/fleet.toml (`minifleet init` writes this file there).
+#
+# Only [defaults].kit and at least one [nodes.*] entry are needed to get going. Everything else has a default.
+
+[defaults]
+# SSH key the controller uses for the nodes. Tip: on each Mac, restrict it to the controller's address in
+# ~/.ssh/authorized_keys:   from="192.168.1.10" ssh-ed25519 AAAA... minifleet
+key = "~/.ssh/id_ed25519_minifleet"
+
+# The Ollama build for macOS that `minifleet install` puts on every node (download "ollama-darwin.tgz" from
+# https://github.com/ollama/ollama/releases and keep the version fixed, so every node runs the same one).
+kit = "~/.local/share/minifleet/dist/ollama-darwin-0.40.21.tgz"
+
+# Optional: macmon (https://github.com/vladkens/macmon, MIT, no admin rights needed) gives the monitor the Macs'
+# temperatures, power draw and fans. Download the macOS release tarball and point to it here.
+# macmon = "~/.local/share/minifleet/dist/macmon-v0.12.2.tar.gz"
+
+# Where minifleet keeps its state on the controller: logs, tunnel settings, monitor history, SKILL.md.
+# state_dir = "~/.local/share/minifleet"
+
+# The model library: an Ollama model store (manifests/ + blobs/). Models are pulled into it once, then copied
+# over the LAN to the nodes. An existing store works too, e.g. "~/.ollama/models".
+# library = "~/.local/share/minifleet/library"
+
+# On each node, everything lives in ~/<remote_dir>: bin/ (Ollama), models/, logs/ and three small scripts.
+# remote_dir = "llm"
+# The model server's port on each node. It listens on 127.0.0.1 only; the controller reaches it through an SSH tunnel.
+# remote_port = 11703
+# Context window per node. On a 24 GB M4 with gpt-oss:20b, 65536 fits (opencode can use about 45k of it).
+# context = 65536
+# num_parallel = 1
+
+# `minifleet stage` refuses to copy a model if it would leave less free disk than this on the node.
+# disk_reserve_gb = 40
+
+# The nightly job always trims the server logs. Set this to true only on Macs that do nothing but serve models:
+# it also deletes caches older than 2 days and empties the Trash.
+# clean_caches_and_trash = false
+
+# The router (minifleet pool): one OpenAI-compatible address for every node. No authentication: keep it on
+# 127.0.0.1 unless you know who can reach it.
+# pool_listen = "127.0.0.1:11720"
+
+# Each node gets a tunnel on the controller at 127.0.0.1:<local_port>. By default they are numbered from here,
+# in the order the nodes appear below.
+# tunnel_base_port = 11711
+
+# ------------------------------------------------------------------------------------------------ nodes
+# The Macs. Each one needs Remote Login (SSH) on, and the key above in ~/.ssh/authorized_keys.
+# Optional per node: key, local_port, hw (shown on the monitor), role, max_mb_s (cap copy speed on a slow link).
+
+[nodes.mini-01]
+host = "192.168.1.101"
+user = "llm"
+hw = "Mac mini M4 · 24 GB"
+
+[nodes.mini-02]
+host = "192.168.1.102"
+user = "llm"
+hw = "Mac mini M4 · 24 GB"
+
+[nodes.mini-03]
+host = "192.168.1.103"
+user = "llm"
+hw = "Mac mini M4 · 24 GB"
+# max_mb_s = 9       # e.g. while this one is stuck behind a 100 Mb/s switch
+
+# ------------------------------------------------------------------------------------------------ models
+# Optional notes that `minifleet skill` copies into SKILL.md, so coding agents know what each model is good for.
+
+[models."gpt-oss:20b"]
+notes = "OpenAI gpt-oss 20B (Apache-2.0), MXFP4, about 13 GB loaded. On an M4 Mac mini: writes 21-26 tokens/s, reads 170-400 tokens/s; tool calling works."
+
+# ------------------------------------------------------------------------------------------------ monitor
+[monitor]
+# The status page. No authentication: "0.0.0.0:8099" shows it to your whole LAN.
+listen = "127.0.0.1:8099"
+interval_seconds = 30
+retention_days = 30
+
+# Every node above is shown automatically. Add other machines here (Linux boxes with NVIDIA GPUs, or the
+# controller itself with kind = "local"). model_port: the machine's Ollama port on 127.0.0.1, if it runs one.
+
+[[monitor.host]]
+name = "controller"
+kind = "local"
+hw = "Linux · RTX 4090 24 GB · 64 GB RAM"
+role = "main agent, router, this monitor"
+model_port = 11434
+
+# [[monitor.host]]
+# name = "gpu-box"
+# kind = "linux"
+# ssh = "me@192.168.1.20"
+# key = "~/.ssh/id_ed25519"
+# hw = "RTX 4080 16 GB · 64 GB RAM"
+# role = "projects"
+
+# ------------------------------------------------------------------------------------------------ projects
+# Used by `minifleet new NAME` to write the project's opencode.json.
+[projects]
+dir = "~/projects"
+# The main coding agent's model: any OpenAI-compatible server (Ollama, llama.cpp, vLLM...).
+main_url = "http://127.0.0.1:11434/v1"
+main_model = "qwen3-coder:30b"
+main_context = 131072
+# The model the Mac pool serves (stage it with: minifleet stage gpt-oss:20b).
+pool_model = "gpt-oss:20b"
+# template = "~/my-project-template"    # your own template instead of the built-in one
+
+# [skill]
+# template = "~/my-SKILL.template.md"   # your own skill template instead of the built-in one

@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>minifleet monitor</title>
+<style>
+/* Design: docs/monitor.md in the minifleet repository. Metric hues = reference palette dark slots 1-4 (validated on #0d1014). */
+:root {
+  color-scheme: dark;
+  --page: #050607; --surface: #0d1014; --surface2: #12161b; --border: rgba(255,255,255,0.08);
+  --grid: #1c2127; --base: #2a3038; --ink: #e8eaed; --ink2: #a7adb5; --muted: #7d8590;
+  --gpu: #3987e5; --temp: #d95926; --power: #199e70; --mem: #c98500;
+  --good: #0ca30c; --warning: #fab219; --serious: #ec835a; --critical: #d03b3b;
+  --steel: #6b7a8c; --track: #1f252c;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; color: var(--ink); font: 14px/1.45 var(--sans);
+  background-color: var(--page);
+  background-image: linear-gradient(rgba(255,255,255,.025) 1px, transparent 1px),
+                    linear-gradient(90deg, rgba(255,255,255,.025) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 14px 24px; border-bottom: 1px solid var(--border); background: rgba(5,6,7,.85); }
+.brand { font: 600 14px var(--mono); letter-spacing: .14em; }
+.live { display: inline-flex; align-items: center; gap: 7px; padding: 3px 10px; border: 1px solid var(--border); border-radius: 999px; font: 11px var(--mono); letter-spacing: .1em; }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); animation: pulse 2s infinite; }
+.live.stale .dot { background: var(--warning); animation: none; }
+.live.off .dot { background: var(--critical); animation: none; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(12,163,12,.55); } 70% { box-shadow: 0 0 0 8px rgba(12,163,12,0); } 100% { box-shadow: 0 0 0 0 rgba(12,163,12,0); } }
+@media (prefers-reduced-motion: reduce) { .live .dot { animation: none; } }
+.meta { color: var(--ink2); font: 12px var(--mono); }
+.demo { padding: 3px 10px; border: 1px dashed var(--warning); border-radius: 999px; font: 11px var(--mono); letter-spacing: .1em; color: var(--ink); }
+.spacer { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.seg button { font: 12px var(--mono); letter-spacing: .06em; color: var(--ink2); background: none; border: 0; padding: 6px 11px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { color: var(--ink); background: var(--grid); font-weight: 600; }
+.seg button:focus-visible { outline: 1px solid var(--ink2); outline-offset: -2px; }
+
+.kpis { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; padding: 16px 24px 6px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; min-width: 0; }
+.label { font: 11px var(--mono); letter-spacing: .09em; color: var(--muted); text-transform: uppercase; }
+.kpi .v { font: 600 26px/1.2 var(--sans); margin-top: 2px; }
+.kpi .v small { font: 400 13px var(--sans); color: var(--ink2); margin-left: 3px; }
+.kpi .d { font: 11.5px var(--mono); color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+main { transition: opacity .2s; }
+main.loading { opacity: .55; }
+.group { padding: 8px 24px 6px; }
+.group h2 { display: flex; align-items: center; gap: 12px; margin: 8px 0 10px; font: 12px var(--mono); letter-spacing: .16em; color: var(--muted); font-weight: 400; }
+.group h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.cards { display: grid; gap: 14px; }
+.cards.servers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cards.macs { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+
+.card { position: relative; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 14px 12px; overflow: hidden; min-width: 0; }
+.card::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--edge); box-shadow: 0 0 14px 1px var(--glow); }
+.head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.name { font: 600 14px var(--mono); letter-spacing: .07em; text-transform: uppercase; }
+.hw { font: 11px var(--mono); color: var(--muted); margin-top: 2px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; max-width: 62%; padding: 2px 9px 2px 3px; border: 1px solid var(--border); border-radius: 999px; font: 11px var(--mono); color: var(--ink); background: var(--surface2); }
+.chip span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip .ic { flex: none; display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; font: 700 9px var(--sans); color: #fff; background: var(--c); }
+.chip .ic.dark { color: #0b0b0b; }
+
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; margin: 14px 0 10px; }
+.tile { min-width: 0; }
+.tile .label { display: flex; align-items: center; gap: 6px; }
+.tile .key { width: 10px; height: 2px; border-radius: 1px; background: var(--k); }
+.tile .v { font: 600 22px/1.2 var(--sans); }
+.tile .v small { font: 400 12px var(--sans); color: var(--ink2); margin-left: 2px; }
+.tile .why { font: 11px var(--mono); color: var(--muted); }
+.spark { position: relative; height: 34px; margin-top: 3px; outline: none; }
+.spark svg { display: block; width: 100%; height: 34px; overflow: visible; }
+.spark:focus-visible { outline: 1px solid var(--ink2); outline-offset: 2px; border-radius: 4px; }
+
+.meter { margin: 2px 0 10px; }
+.meter .row { display: flex; justify-content: space-between; gap: 8px; font: 11px var(--mono); color: var(--muted); letter-spacing: .06em; }
+.meter .row span:last-child { color: var(--ink2); letter-spacing: 0; }
+.meter .bar { height: 6px; margin-top: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.meter .fill { height: 100%; border-radius: 3px; background: var(--fill); }
+
+.facts { display: flex; flex-wrap: wrap; gap: 5px 14px; padding-top: 9px; border-top: 1px solid var(--grid); font: 11.5px var(--mono); color: var(--ink2); font-variant-numeric: tabular-nums; }
+.facts b { font-weight: 400; color: var(--muted); letter-spacing: .07em; margin-right: 5px; }
+.down { color: var(--muted); font: 12px var(--mono); margin-top: 14px; }
+
+#tip { position: fixed; z-index: 10; pointer-events: none; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+#tip strong { font: 600 14px var(--sans); }
+#tip div { font: 11px var(--mono); color: var(--ink2); }
+
+.tablewrap { padding: 8px 24px 0; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--surface); border: 1px solid var(--border); font: 12.5px var(--mono); font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--muted); font-weight: 400; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+td.n { text-align: right; }
+td .ic { display: inline-grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; font: 700 9px var(--sans); color: #fff; background: var(--c); margin-right: 6px; vertical-align: -2px; }
+td .ic.dark { color: #0b0b0b; }
+footer { padding: 18px 24px 26px; color: var(--muted); font: 11px var(--mono); line-height: 1.6; }
+
+@media (max-width: 1560px) { .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); } .cards.macs { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .cards.servers, .cards.macs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) {
+  .top, .kpis, .group, .tablewrap, footer { padding-left: 12px; padding-right: 12px; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cards.servers, .cards.macs { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="top">
+  <span class="brand">FLEET MONITOR</span>
+  <span class="live" id="live"><span class="dot"></span><span id="livetext">CONNECTING</span></span>
+  <span class="demo" id="demo" hidden>DEMO DATA</span>
+  <span class="meta" id="updated"></span>
+  <span class="spacer"></span>
+  <span class="meta" id="clock"></span>
+  <div class="seg" role="group" aria-label="Time range" id="ranges">
+    <button data-range="1h">1H</button><button data-range="6h" aria-pressed="true">6H</button><button data-range="24h">24H</button><button data-range="7d">7D</button><button data-range="30d">30D</button>
+  </div>
+  <div class="seg" role="group" aria-label="View" id="views">
+    <button data-view="cards" aria-pressed="true">CARDS</button><button data-view="table">TABLE</button>
+  </div>
+</div>
+<div class="kpis" id="kpis"></div>
+<main id="main">
+  <div id="cardsview">
+    <section class="group" id="group-servers"><h2>SERVERS</h2><div class="cards servers" id="servers"></div></section>
+    <section class="group" id="group-macs"><h2>MAC POOL</h2><div class="cards macs" id="macs"></div></section>
+  </div>
+  <div class="tablewrap" id="tableview" hidden></div>
+</main>
+<footer>
+  <span id="footline">minifleet monitor</span><br>
+  Linux machines: GPU temperature and GPU power from nvidia-smi. Macs (macmon): GPU temperature, whole-Mac power draw, GPU memory reserved by a loaded model.
+  "Power reported" adds both kinds. Helper jobs come from the minifleet router.
+</footer>
+<div id="tip" hidden></div>
+<script>
+"use strict";
+const ICON = { good: "✓", warning: "!", serious: "◆", critical: "✕" };
+const METRICS = [
+  { key: "gpu_util", label: "GPU", unit: "%", lo: 0, hi: 100, hue: "--gpu" },
+  { key: "temp", label: "TEMP", unit: "°C", lo: 20, hi: 100, hue: "--temp" },
+  { key: "power", label: "POWER", unit: "W", lo: 0, hi: null, hue: "--power" },
+  { key: "mem_used_pct", label: "MEMORY", unit: "%", lo: 0, hi: 100, hue: "--mem" },
+];
+const params = new URLSearchParams(location.search);
+const state = {
+  range: ["1h", "6h", "24h", "7d", "30d"].includes(params.get("range")) ? params.get("range") : "6h",
+  view: params.get("view") === "table" ? "table" : "cards",
+  latest: null, history: null, ok: false, lastOk: 0,
+};
+const $ = (id) => document.getElementById(id);
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function fmtNum(v, unit) {
+  if (v == null || Number.isNaN(v)) return "—";
+  if (unit === "W") return v < 10 ? v.toFixed(1) : String(Math.round(v));
+  if (unit === "GB") return v < 10 ? v.toFixed(1) : String(Math.round(v));
+  return String(Math.round(v));
+}
+const fmt = (v, unit) => v == null || Number.isNaN(v) ? "—" : `${fmtNum(v, unit)}${unit === "%" ? "%" : " " + unit}`;
+function ago(s) { if (s == null) return "—"; const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; }
+const when = (ts) => new Date(ts * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" });
+const shortModel = (m) => (m || "").replace(/:latest$/, "");
+
+function statusIcon(level) {
+  const i = el("span", "ic" + (level === "warning" ? " dark" : ""), ICON[level] || "?");
+  i.style.setProperty("--c", css("--" + level)); i.setAttribute("aria-hidden", "true"); return i;
+}
+function chip(level, text) { const c = el("span", "chip"); c.append(statusIcon(level), el("span", null, text)); c.title = text; return c; }
+
+async function getJSON(url) { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); }
+async function refresh(history, dim) {
+  if (dim) $("main").classList.add("loading");
+  try {
+    const [latest, hist] = await Promise.all([getJSON("/api/latest"), history || !state.history ? getJSON("/api/history?range=" + state.range) : null]);
+    state.latest = latest; if (hist) state.history = hist; state.ok = true; state.lastOk = Date.now(); render();
+  } catch (e) { state.ok = false; renderLive(); }
+  $("main").classList.remove("loading");
+}
+
+function newestTs() { return state.latest ? Math.max(0, ...state.latest.hosts.map(h => h.ts || 0)) : 0; }
+function renderLive() {
+  const live = $("live"), t = $("livetext"), ts = newestTs(), age = ts ? Date.now() / 1000 - ts : null;
+  const interval = state.latest ? state.latest.interval : 30;
+  live.className = "live" + (!state.ok ? " off" : age != null && age > 3 * interval ? " stale" : "");
+  t.textContent = !state.ok ? "OFFLINE · RETRYING" : age != null && age > 3 * interval ? "STALE" : "LIVE";
+  $("updated").textContent = ts ? `updated ${Math.max(0, Math.round(age))}s ago · every ${interval}s` : "";
+  $("clock").textContent = new Date().toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+
+function kpi(label, value, unit, detail) {
+  const k = el("div", "kpi"); const v = el("div", "v", value);
+  if (unit) v.append(el("small", null, unit));
+  k.append(el("div", "label", label), v, el("div", "d", detail || " ")); k.title = detail || ""; return k;
+}
+function renderKpis(L) {
+  const H = L.hosts, up = H.filter(h => h.reachable);
+  const gpus = up.filter(h => h.gpu_util != null);
+  const avg = gpus.length ? gpus.reduce((a, h) => a + h.gpu_util, 0) / gpus.length : null;
+  const busiest = gpus.slice().sort((a, b) => b.gpu_util - a.gpu_util)[0];
+  const temps = up.filter(h => h.temp != null), hot = temps.slice().sort((a, b) => b.temp - a.temp)[0];
+  const power = up.filter(h => h.power != null).reduce((a, h) => a + h.power, 0);
+  const servers = H.filter(h => "server" in h), loaded = servers.filter(h => h.model);
+  const models = {}; loaded.forEach(h => { const m = shortModel(h.model); models[m] = (models[m] || 0) + 1; });
+  const jobs = H.reduce((a, h) => a + (h.jobs_active || 0), 0), served = H.reduce((a, h) => a + (h.jobs_served || 0), 0);
+  const bad = H.filter(h => h.level && h.level !== "good");
+  const root = $("kpis"); root.textContent = "";
+  root.append(
+    kpi("Online", `${up.length}`, ` / ${H.length}`, up.length === H.length ? "all machines reachable" : "down: " + H.filter(h => !h.reachable).map(h => h.name).join(", ")),
+    kpi("GPU busy", avg == null ? "—" : fmtNum(avg, "%"), "% avg", busiest ? `max ${fmtNum(busiest.gpu_util, "%")}% · ${busiest.name}` : ""),
+    kpi("Hottest", hot ? fmtNum(hot.temp, "°C") : "—", " °C", hot ? hot.name : ""),
+    kpi("Power reported", fmtNum(power, "W"), " W", "GPU on Linux · whole machine on Macs"),
+    kpi("Models loaded", `${loaded.length}`, ` / ${servers.length}`, Object.entries(models).map(([m, n]) => `${m} ×${n}`).join(" · ") || "none"),
+    kpi("Helper jobs", `${jobs}`, " active", L.pool && L.pool.up ? `${served} served by the router` : "router not answering"),
+    kpi("Alerts", `${bad.length}`, "", bad.length ? bad.map(h => `${h.name}: ${h.status || ""}`).join(" · ") : "all clear"),
+  );
+}
+
+function sparkline(box, series, m, host) {
+  const w = box.clientWidth || 140, h = 34, pad = 3, { start, end } = state.history;
+  const pts = series.t.map((t, i) => [t, series[m.key][i]]).filter(p => p[1] != null);
+  box.textContent = "";
+  if (!pts.length) { box.append(el("span", "why", "no data in this range")); return; }
+  const hi = m.hi ?? Math.max(5, Math.ceil(Math.max(...pts.map(p => p[1])) * 1.15));
+  const x = (t) => (t - start) / (end - start) * w;
+  const y = (v) => h - pad - (Math.min(Math.max(v, m.lo), hi) - m.lo) / (hi - m.lo) * (h - 2 * pad);
+  const NS = "http://www.w3.org/2000/svg", hue = css(m.hue), surface = css("--surface");
+  const mk = (tag, a) => { const n = document.createElementNS(NS, tag); for (const k in a) n.setAttribute(k, a[k]); return n; };
+  const svg = mk("svg", { viewBox: `0 0 ${w} ${h}`, "aria-hidden": "true" });
+  svg.append(mk("line", { x1: 0, x2: w, y1: h - pad + .5, y2: h - pad + .5, stroke: css("--base"), "stroke-width": 1 }));
+  const gap = (state.history.bucket || 30) * 3, segs = [[pts[0]]];
+  for (let i = 1; i < pts.length; i++) { if (pts[i][0] - pts[i - 1][0] > gap) segs.push([]); segs[segs.length - 1].push(pts[i]); }
+  for (const s of segs) {
+    const d = s.map((p, i) => (i ? "L" : "M") + x(p[0]).toFixed(1) + " " + y(p[1]).toFixed(1)).join(" ");
+    if (s.length > 1) svg.append(mk("path", { d: `${d} L${x(s[s.length - 1][0]).toFixed(1)} ${h - pad} L${x(s[0][0]).toFixed(1)} ${h - pad} Z`, fill: hue, "fill-opacity": .12 }));
+    svg.append(mk("path", { d, fill: "none", stroke: hue, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  }
+  const last = pts[pts.length - 1];
+  svg.append(mk("circle", { cx: x(last[0]), cy: y(last[1]), r: 4, fill: hue, stroke: surface, "stroke-width": 2 }));
+  const cross = mk("line", { y1: 0, y2: h, stroke: css("--muted"), "stroke-width": 1, visibility: "hidden" });
+  const dot = mk("circle", { r: 4, fill: hue, stroke: surface, "stroke-width": 2, visibility: "hidden" });
+  svg.append(cross, dot); box.append(svg);
+  box.tabIndex = 0; box.setAttribute("role", "img");
+  box.setAttribute("aria-label", `${m.label} on ${host}, last ${state.range}: now ${fmt(last[1], m.unit)}`);
+  const show = (p, cx, cy) => {
+    cross.setAttribute("x1", x(p[0])); cross.setAttribute("x2", x(p[0])); cross.setAttribute("visibility", "visible");
+    dot.setAttribute("cx", x(p[0])); dot.setAttribute("cy", y(p[1])); dot.setAttribute("visibility", "visible");
+    const tip = $("tip"); tip.textContent = "";
+    tip.append(el("strong", null, fmt(p[1], m.unit)), el("div", null, `${m.label.toLowerCase()} · ${host}`), el("div", null, when(p[0])));
+    tip.hidden = false;
+    tip.style.left = Math.min(cx + 14, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = Math.max(8, cy - tip.offsetHeight - 12) + "px";
+  };
+  const hide = () => { cross.setAttribute("visibility", "hidden"); dot.setAttribute("visibility", "hidden"); $("tip").hidden = true; };
+  box.onpointermove = (e) => { const r = box.getBoundingClientRect(), t = start + (e.clientX - r.left) / r.width * (end - start);
+    let best = pts[0]; for (const p of pts) if (Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p; show(best, e.clientX, e.clientY); };
+  box.onpointerleave = hide;
+  box.onfocus = () => { const r = box.getBoundingClientRect(); show(last, r.right - 60, r.top); };
+  box.onblur = hide;
+}
+
+function diskLevel(h) {
+  const free = h.disk_free_gb, pct = h.disk_total_gb ? 100 * free / h.disk_total_gb : 100;
+  return free < 20 || pct < 3 ? "critical" : free < 40 || pct < 10 ? "warning" : null;
+}
+function card(h) {
+  const level = h.level || "critical", c = el("article", "card");
+  c.style.setProperty("--edge", css("--" + level)); c.style.setProperty("--glow", css("--" + level) + "55");
+  c.setAttribute("aria-label", `${h.name}: ${h.status || "no data"}`);
+  const head = el("div", "head"), id = el("div");
+  id.append(el("div", "name", h.name), el("div", "hw", h.hw + (h.role ? " · " + h.role : "")));
+  head.append(id, chip(level, h.status || "No data yet")); c.append(head);
+  if (!h.reachable) { c.append(el("div", "down", h.error ? "Unreachable: " + h.error : "Waiting for the first poll")); return c; }
+  const tiles = el("div", "tiles"), hist = state.history && state.history.hosts[h.name];
+  for (const m of METRICS) {
+    const t = el("div", "tile"), lab = el("div", "label"), key = el("span", "key");
+    key.style.setProperty("--k", css(m.hue)); lab.append(key, el("span", null, m.label));
+    const v = el("div", "v", fmtNum(h[m.key], m.unit)); if (h[m.key] != null) v.append(el("small", null, m.unit));
+    const sp = el("div", "spark"); t.append(lab, v, sp); tiles.append(t);
+    if (h[m.key] == null) sp.append(el("span", "why", "not reported"));
+    else if (hist) requestAnimationFrame(() => sparkline(sp, hist, m, h.name));
+  }
+  c.append(tiles);
+  if (h.disk_total_gb) {
+    const used = 100 * (1 - h.disk_free_gb / h.disk_total_gb), lv = diskLevel(h);
+    const meter = el("div", "meter"), row = el("div", "row"), bar = el("div", "bar"), fill = el("div", "fill");
+    row.append(el("span", null, "DISK"), el("span", null, `${Math.round(used)}% used · ${fmt(h.disk_free_gb, "GB")} free of ${fmt(h.disk_total_gb, "GB")}`));
+    fill.style.width = Math.min(100, Math.max(1, used)) + "%"; fill.style.setProperty("--fill", lv ? css("--" + lv) : css("--steel"));
+    bar.append(fill); meter.append(row, bar); c.append(meter);
+  }
+  const facts = el("div", "facts"), fact = (k, v) => { const f = el("span"); f.append(el("b", null, k), document.createTextNode(v)); facts.append(f); };
+  if ("server" in h) fact("MODEL", h.server ? `${shortModel(h.model) || "none loaded"} · v${h.server}` : "server down");
+  if (h.gpu_mem_gb != null) fact("GPU MEM", `${fmt(h.gpu_mem_gb, "GB")}${h.gpu_mem_total_gb ? " of " + fmt(h.gpu_mem_total_gb, "GB") : h.kind === "mac" ? " reserved" : ""}`);
+  const fan = [h.gpu_fan_pct != null ? `GPU ${fmt(h.gpu_fan_pct, "%")}` : null, h.fan_rpm ? `${Math.round(h.fan_rpm)} rpm` : null].filter(Boolean).join(" · ");
+  if (fan) fact("FAN", fan);
+  if (h.cpu_util != null) fact("CPU", `${fmt(h.cpu_util, "%")}${h.cpu_temp != null ? " · " + fmt(h.cpu_temp, "°C") : ""} · load ${h.load1 == null ? "—" : h.load1.toFixed(2)}`);
+  if (h.kind === "mac" && h.swap_gb) fact("SWAP", fmt(h.swap_gb, "GB"));
+  fact("UP", ago(h.uptime_s));
+  if (h.jobs_served != null) fact("ROUTER", `${h.jobs_active} active · ${h.jobs_served} served`);
+  c.append(facts);
+  return c;
+}
+
+function renderTable(L) {
+  const root = $("tableview"); root.textContent = "";
+  const t = el("table"), head = el("tr");
+  const cols = [["Machine", h => h.name], ["Status", h => h.status || "—", "status"], ["GPU", h => fmt(h.gpu_util, "%"), "n"], ["Temp", h => fmt(h.temp, "°C"), "n"],
+    ["Power", h => fmt(h.power, "W"), "n"], ["Memory", h => fmt(h.mem_used_pct, "%"), "n"], ["Disk free", h => fmt(h.disk_free_gb, "GB"), "n"],
+    ["Fan", h => h.fan_rpm ? Math.round(h.fan_rpm) + " rpm" : h.gpu_fan_pct != null ? fmt(h.gpu_fan_pct, "%") : "—", "n"],
+    ["Model", h => ("server" in h) ? (h.server ? shortModel(h.model) || "none" : "server down") : "—"],
+    ["Jobs", h => h.jobs_served != null ? `${h.jobs_active}/${h.jobs_served}` : "—", "n"], ["Up", h => ago(h.uptime_s), "n"]];
+  cols.forEach(([n]) => head.append(el("th", null, n))); t.append(head);
+  for (const h of L.hosts) {
+    const tr = el("tr");
+    for (const [, f, kind] of cols) {
+      const td = el("td", kind === "n" ? "n" : null);
+      if (kind === "status") td.append(statusIcon(h.level || "critical"), document.createTextNode(f(h)));
+      else td.textContent = h.reachable === false && kind === "n" ? "—" : f(h);
+      tr.append(td);
+    }
+    t.append(tr);
+  }
+  root.append(t);
+}
+
+function render() {
+  const L = state.latest; if (!L) return;
+  renderLive(); renderKpis(L);
+  $("cardsview").hidden = state.view !== "cards"; $("tableview").hidden = state.view !== "table";
+  $("demo").hidden = !L.demo;
+  $("footline").textContent = `Polled every ${L.interval} s · history kept ${L.retention_days} days · minifleet ${L.version}` +
+    (L.demo ? " · showing made-up demo data" : "");
+  if (state.view === "table") return renderTable(L);
+  for (const g of ["servers", "macs"]) {
+    $("group-" + g).hidden = !L.hosts.some(h => (h.group || "servers") === g);
+    const root = $(g); root.textContent = "";
+    L.hosts.filter(h => (h.group || "servers") === g).forEach(h => root.append(card(h)));
+  }
+}
+
+$("ranges").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; state.range = b.dataset.range;
+  for (const x of $("ranges").children) x.setAttribute("aria-pressed", String(x === b)); refresh(true, true); };
+$("views").onclick = (e) => { const b = e.target.closest("button"); if (!b) return; state.view = b.dataset.view;
+  for (const x of $("views").children) x.setAttribute("aria-pressed", String(x === b)); render(); };
+let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(render, 150); });
+for (const x of $("ranges").children) x.setAttribute("aria-pressed", String(x.dataset.range === state.range));
+for (const x of $("views").children) x.setAttribute("aria-pressed", String(x.dataset.view === state.view));
+refresh(true, false);
+setInterval(() => refresh(false, false), 15000);
+setInterval(() => refresh(true, false), 60000);
+setInterval(renderLive, 1000);
+</script>
+</body>
+</html>

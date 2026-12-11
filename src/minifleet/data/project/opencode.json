@@ -1,0 +1,39 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "enabled_providers": ["local", "macpool"],
+  "model": "local/@MAIN_MODEL@",
+  "provider": {
+    "local": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Main local model",
+      "options": { "baseURL": "@MAIN_URL@" },
+      "models": {
+        "@MAIN_MODEL@": {
+          "name": "@MAIN_MODEL@ (main agent)",
+          "tool_call": true,
+          "limit": { "context": @MAIN_CONTEXT@, "output": 16000 }
+        }
+      }
+    },
+    "macpool": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "Mac mini pool (minifleet router)",
+      "options": { "baseURL": "@POOL_URL@" },
+      "models": {
+        "@POOL_MODEL@": {
+          "name": "@POOL_MODEL@ (Mac pool)",
+          "tool_call": true,
+          "reasoning": true,
+          "limit": { "context": @POOL_CONTEXT@, "output": 8000 }
+        }
+      }
+    }
+  },
+  "agent": {
+    "mac-helper": {
+      "mode": "subagent",
+      "description": "Slower helpers on a pool of Mac minis (@POOL_MODEL@, one job per Mac, up to @NODES@ at once, about 45k tokens of working room each). Small, checkable jobs: give exact file names and a command that proves the job is done. Keep each job's reading under about 20 KB of source.",
+      "model": "macpool/@POOL_MODEL@"
+    }
+  }
+}
