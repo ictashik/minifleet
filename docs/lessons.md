@@ -1,7 +1,7 @@
 # Field notes
 
 Things that went wrong, or turned out differently than expected, while building the reference setup: one Linux
-controller and five M4 Mac minis on a 10 GbE switch. Recorded in December 2026.
+controller and five M4 Mac minis on a 10 GbE switch. Recorded in December 2026, in two rounds (the first release, then a day of measuring it under load).
 
 ## A cheap switch slowed the whole controller
 
@@ -34,6 +34,71 @@ A plain restart freed about 100 GB on one Mac and about 65 GB on another. A furt
 places only an admin can read. Spotlight re-indexing model files, the hibernation sleep image (as large as RAM)
 and downloaded updates were the main sources. The settings in [node-setup.md](node-setup.md) plus a weekly
 restart stopped the creep.
+
+## Ollama ignores `max_completion_tokens`
+
+opencode sends its output limit as `max_completion_tokens`. Ollama 0.40.21's OpenAI-compatible endpoint does not
+honour that field; it honours `max_tokens`. A direct test against both a Mac and the controller:
+
+| Request | Result |
+|---|---|
+| `"max_tokens": 40` | stops after exactly 40 tokens, `finish_reason: length` |
+| `"max_completion_tokens": 40` | keeps writing |
+
+So **no `limit.output` in any `opencode.json` is enforced**. A reasoning model that gets stuck in a loop just runs.
+In 24 hours of real traffic on the reference setup:
+
+- 58 of 466 helper requests (12%) wrote more than the 8,000 tokens the config allows. Together they took about
+  9 hours of Mac time, **about 45% of everything the Macs did**.
+- The longest helper request wrote 41,543 tokens and ran 27 minutes. The longest request on the controller wrote
+  101,742 tokens.
+
+Some of those long answers are real work (a large file written in one go), so capping them blindly isn't free.
+**Lesson:** check what your server really does with the limit before you rely on it, and count how much of your
+busy time goes to answers longer than you meant to allow. A proxy in front of the servers can copy
+`max_completion_tokens` into `max_tokens`.
+
+## Pairing a request with its timings in the server log
+
+Ollama logs one HTTP line per request (`[GIN] ... | 200 | 1m10s | ... POST "/v1/chat/completions"`) and its
+`llama-server` runner logs the timings of the same request separately (`prompt eval time = ... / 8132 tokens`,
+`eval time = ... / 233 tokens`, `stop processing: n_tokens = ...`). Reading both gives every request's size, speed
+and queue wait, but three things go wrong:
+
+- **A model preload is a POST too** (`/api/generate`), with a task and timings but no chat request. If you only
+  match chat lines, every pair after the first preload is shifted by one and the numbers look plausible but
+  are wrong. Pair on *every* POST, then keep the chat ones.
+- **The HTTP line can come before the runner's own lines**, right after a model load. Match the two sequences in
+  completion order from both ends instead of assuming one line follows the other.
+- **Durations above a minute are rounded to 10 seconds** (`1m10s`). A request whose compute time is a few
+  seconds longer than its logged duration is not an error. Check pairings with "compute time can't exceed the
+  request's duration, give or take the rounding".
+
+The prompt size is `n_tokens` at `stop processing` minus the tokens written. The `prompt eval` count is only what
+was *not* already cached.
+
+## Reading is a small part of the busy time
+
+Splitting 24 hours of busy time into reading prompts and writing answers:
+
+| Machine | Reading | Writing |
+|---|---|---|
+| Controller (DGX Spark, 4 slots) | 0.9 h, **4%** | 20.2 h |
+| Five Mac minis | 3.2 h, **16%** | 17.2 h |
+
+Even the largest requests (20k+ fresh tokens on the controller) spent about two thirds of their time writing.
+Writing is limited by memory bandwidth and is shared between the slots: on the controller, one request wrote
+**52.9 tokens/s** when it was the only one running, and **21.3 tokens/s each** with four running, about 85
+tokens/s in total. That is why work moves to a faster machine for its *writing*, not only its reading. See the
+[FAQ](faq.md) on why this also rules out splitting prefill and decode across machines.
+
+## The agent's own prompt is about 7,500 tokens
+
+A new opencode conversation sends about 7,500 tokens (the system prompt and the tool list) before it says
+anything. On a Mac that reads 150 tokens/s, **every new helper conversation starts with a read of about 50
+seconds**. Later turns are cheap because the Mac keeps the cache, but only for the conversation it served last.
+Two things follow: don't start a helper for a ten-second job, and keep a helper's conversation on one Mac (the
+router does).
 
 ## Small things that cost time
 
