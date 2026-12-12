@@ -27,7 +27,7 @@ subagents. minifleet does the parts that no off-the-shelf tool covered for this 
 - **Agent wiring.** `minifleet new` creates a project whose opencode config uses only your local models, with
   the Mac pool as a subagent and written rules for briefing helpers and checking their work.
 
-minifleet uses only the Python standard library: no dependencies, about 2,500 lines.
+minifleet uses only the Python standard library: no dependencies, about 3,000 lines.
 
 ## Is this for you?
 
@@ -143,6 +143,7 @@ To use an existing project instead, add the provider and the `mac-helper` subage
 | `minifleet services install` | Write the systemd user units with this install's Python and config path |
 | `minifleet router status\|start\|stop\|restart\|serve` | The router (`serve` runs it in the foreground). `pool` is an alias |
 | `minifleet monitor status\|start\|stop\|restart\|serve\|demo` | The status page (`demo` shows made-up data, no fleet needed) |
+| `minifleet replay LOG...` | Read Ollama server logs and report reading vs writing, prompt sizes, answers over a limit, and concurrency ([how](docs/replay.md)) |
 | `minifleet skill` | Regenerate `SKILL.md` for coding agents from the config and what is staged |
 | `minifleet new NAME` | Start a project from the template, with a first git commit |
 
@@ -209,6 +210,7 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 - [Monitor](docs/monitor.md): what it shows and its design
 - [A shared GPU machine](docs/shared-gpu.md): use someone else's GPU only while it is idle (experimental)
 - [Field notes](docs/lessons.md): what went wrong, and what the measurements showed, while building the reference setup
+- [Measuring your traffic](docs/replay.md): `minifleet replay` reads server logs and shows reading vs writing, prompt sizes, long answers and concurrency
 - [FAQ](docs/faq.md): vLLM or Ollama? Should reading and writing run on different machines?
 
 ## License

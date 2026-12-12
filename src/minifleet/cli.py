@@ -51,6 +51,8 @@ def build_parser() -> argparse.ArgumentParser:
         sp = sub.add_parser(name, help=text)
         sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve", "script"], nargs="?", default="status",
                         help="script: print gpu_status.sh, the check the router runs on a [router.shared] machine")
+    sp = sub.add_parser("replay", help="read server logs and measure reading vs writing, prompt sizes, long answers and concurrency")
+    sp.add_argument("rest", nargs=argparse.REMAINDER)
     sp = sub.add_parser("monitor", help="the status page with history")
     sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve", "demo"], nargs="?", default="status")
     sp.add_argument("--listen", metavar="HOST:PORT", help="override monitor.listen (serve and demo only)")
@@ -178,6 +180,10 @@ def run(args) -> int:
         with open(os.path.join(DATA, "gpu_status.sh")) as f:
             print(f.read(), end="")
         return 0
+    if args.cmd == "replay":  # reads logs only: no config needed
+        from minifleet import replay
+
+        return replay.main(args.rest)
     if args.cmd == "monitor" and args.action == "demo":
         cfg = None
         try:

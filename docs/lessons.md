@@ -68,8 +68,11 @@ and queue wait, but three things go wrong:
 - **A model preload is a POST too** (`/api/generate`), with a task and timings but no chat request. If you only
   match chat lines, every pair after the first preload is shifted by one and the numbers look plausible but
   are wrong. Pair on *every* POST, then keep the chat ones.
-- **The HTTP line can come before the runner's own lines**, right after a model load. Match the two sequences in
-  completion order from both ends instead of assuming one line follows the other.
+- **The HTTP line can come before the runner's own lines**, right after a model load, so don't assume one line follows the other.
+- **One line with no partner shifts every pair after it.** A request cut off before it finished, or a log that starts in the
+  middle of one, leaves a runner task with no HTTP line (or the reverse). Matching in order then pairs every later request with its
+  neighbour's timings, and on one real log 39% of the pairs came out impossible. Align the two sequences instead, allowing
+  unmatched entries on either side: that took it to 0.9%. `minifleet replay` does this ([replay.md](replay.md)).
 - **Durations above a minute are rounded to 10 seconds** (`1m10s`). A request whose compute time is a few
   seconds longer than its logged duration is not an error. Check pairings with "compute time can't exceed the
   request's duration, give or take the rounding".

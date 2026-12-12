@@ -20,6 +20,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - Monitor: a **ROUTER** sidebar (waiting line, running requests, where recent requests went and why, reason counts), fed by
   `/api/router`; demo mode shows made-up router data.
 
+- `minifleet replay`: measure reading vs writing, prompt sizes, long answers and concurrency from Ollama server logs, with a pairing
+  that survives lines that have no partner. See [replay](docs/replay.md).
+
 ### Changed
 - Monitor: Macs have their own temperature limits (warning 105 °C, critical 110 °C); NVIDIA and others keep 80 and 88 °C.
 - The background unit is `minifleet-router.service`; `services install` retires `minifleet-pool.service` on upgrade.
