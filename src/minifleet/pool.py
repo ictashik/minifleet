@@ -195,6 +195,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 tried.append(name)
                 continue
             sent = 0
+            released = False
             try:
                 self.send_response(resp.status)
                 for h, v in resp.getheaders():
@@ -207,13 +208,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     self.wfile.write(b"%x\r\n%s\r\n" % (len(chunk), chunk))
                     self.wfile.flush()
                     sent += len(chunk)
+                # Give the node back before the client sees the end of the reply. Released afterwards, a request that
+                # follows at once can still find the node "busy" and queue behind a request that has finished.
+                pool.release(name)
+                released = True
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
             except OSError as e:  # the client went away, or the node stopped mid-reply
                 pool.log("BROKEN", key or "-", name, type(e).__name__)
                 self.close_connection = True
             finally:
-                pool.release(name)
+                if not released:
+                    pool.release(name)
                 conn.close()
                 pool.log("REQ", key or "-", name, how, resp.status, f"{time.time() - t0:.1f}s", f"{sent}B")
             return
