@@ -164,6 +164,7 @@ left open on a spare screen, and also works on a phone. [Design and data →](do
 |---|---|
 | `gpt-oss:20b` on an M4 Mac mini, 24 GB | writes 21–26 tokens/s, reads 170–400 tokens/s; tool calling works; 64k context, of which opencode can use about 45k |
 | An idle Mac with the model loaded | about 4 W and 36 °C |
+| A 35B-parameter MoE model (3B active, 4-bit) on the controller, an NVIDIA DGX Spark with 4 slots | reads 1,600-1,860 tokens/s; writes 53 tokens/s with one request running, 21 each (about 85 in total) with four |
 | Staging the 13.8 GB model over 10 GbE | about 34 s per Mac; four Macs at once share about 1,170 MB/s |
 | The same copy to a Mac behind a 100 Mb/s switch | 1,533 s, and it slowed the controller's other traffic ([field notes](docs/lessons.md)) |
 
@@ -203,7 +204,8 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 - [Setting up the Macs](docs/node-setup.md)
 - [Agents](docs/agents.md): opencode wiring, `SKILL.md`, rules for delegating
 - [Monitor](docs/monitor.md): what it shows and its design
-- [Field notes](docs/lessons.md): what went wrong while building the reference setup
+- [Field notes](docs/lessons.md): what went wrong, and what the measurements showed, while building the reference setup
+- [FAQ](docs/faq.md): vLLM or Ollama? Should reading and writing run on different machines?
 
 ## License
 

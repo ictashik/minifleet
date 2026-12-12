@@ -9,6 +9,12 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - The router gave a node back after the client had already seen the end of the reply, so a request that
   followed at once could find the node busy. It is now released first.
 
+### Documentation
+- Field notes from a day of measuring the pool under load: Ollama ignores `max_completion_tokens`; how to pair
+  a request with its timings in the server logs; reading is 4-16% of busy time; the agent's own prompt is about
+  7,500 tokens.
+- New FAQ: vLLM or Ollama, and splitting reading from writing across machines.
+
 ## [0.1.0] - 2026-12-11
 
 First public release, extracted from a working five-Mac setup.
