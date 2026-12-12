@@ -25,7 +25,9 @@ jobs:
       - name: Lint
         run: ruff check .
       - name: Shell scripts parse
-        run: bash -n src/minifleet/data/macos-node-setup.sh
+        run: |
+          bash -n src/minifleet/data/macos-node-setup.sh
+          bash -n src/minifleet/data/gpu_status.sh
       - name: Test
         run: pytest -q
       - name: Build

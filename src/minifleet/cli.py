@@ -49,7 +49,8 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (("router", "the router: one OpenAI-compatible address for every machine, with a waiting line"),
                        ("pool", "alias of router (the name before 0.2)")):
         sp = sub.add_parser(name, help=text)
-        sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve"], nargs="?", default="status")
+        sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve", "script"], nargs="?", default="status",
+                        help="script: print gpu_status.sh, the check the router runs on a [router.shared] machine")
     sp = sub.add_parser("monitor", help="the status page with history")
     sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve", "demo"], nargs="?", default="status")
     sp.add_argument("--listen", metavar="HOST:PORT", help="override monitor.listen (serve and demo only)")
@@ -173,6 +174,10 @@ def cmd_monitor(cfg: Config | None, action: str, listen: str | None) -> int:
 def run(args) -> int:
     if args.cmd == "init":
         return cmd_init(args)
+    if args.cmd in ("router", "pool") and args.action == "script":  # needs no config: pipe it to the shared machine
+        with open(os.path.join(DATA, "gpu_status.sh")) as f:
+            print(f.read(), end="")
+        return 0
     if args.cmd == "monitor" and args.action == "demo":
         cfg = None
         try:
