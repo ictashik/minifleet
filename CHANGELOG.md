@@ -5,6 +5,20 @@ and versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Router** (`minifleet router`, replacing the pool; `minifleet pool` is an alias): roles by path (`/main`, `/sub`), a waiting line
+  the router owns (main before helpers), an optional **big lane** (`[router.big]`) for requests too big or too slow to read for a
+  Mac, size estimates learned from the servers' token counts, helpers spilling to the big lane after a wait, small main requests
+  using an idle Mac, a cold-cache check for a node that served another conversation in between, a live request log and
+  `/router/status`. Requests are not refused on a size guess alone.
+- `[router.shared]` (experimental): use a machine only while its owner's jobs leave it idle. See [routing](docs/routing.md).
+- `[defaults] serve_env`: extra environment for the node servers, written into `serve.sh`.
+- `enforce_output_cap`: copy `max_completion_tokens` into `max_tokens`, which Ollama honours.
+
+### Changed
+- The background unit is `minifleet-router.service`; `services install` retires `minifleet-pool.service` on upgrade.
+- The router's status is also at `/pool/status`, and replies still carry `X-Pool-Backend`, so the monitor and clients keep working.
+
 ### Fixed
 - The router gave a node back after the client had already seen the end of the reply, so a request that
   followed at once could find the node busy. It is now released first.

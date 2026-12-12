@@ -51,7 +51,8 @@ class Node:
 def fill(cfg: Config, script: str) -> str:
     return (script.replace("@PORT@", str(cfg.remote_port)).replace("@CTX@", str(cfg.context))
             .replace("@DIR@", cfg.remote_dir).replace("@PARALLEL@", str(cfg.num_parallel))
-            .replace("@CLEAN_CACHES@", "1" if cfg.clean_caches else "0"))
+            .replace("@CLEAN_CACHES@", "1" if cfg.clean_caches else "0")
+            .replace("@EXTRA_ENV@", "".join(f"export {k}={shlex.quote(v)}\n" for k, v in cfg.serve_env.items())))
 
 
 SERVE = """#!/bin/bash
@@ -65,7 +66,7 @@ export OLLAMA_KEEP_ALIVE=-1
 export OLLAMA_FLASH_ATTENTION=1
 export OLLAMA_NOPRUNE=1
 export OLLAMA_NO_CLOUD=1
-exec "$HOME/@DIR@/bin/ollama" serve >> "$HOME/@DIR@/logs/serve.log" 2>&1
+@EXTRA_ENV@exec "$HOME/@DIR@/bin/ollama" serve >> "$HOME/@DIR@/logs/serve.log" 2>&1
 """
 
 ENSURE = """#!/bin/bash

@@ -13,10 +13,11 @@ The setup minifleet is built for looks like this. One Linux machine runs your ma
 Macs each run one copy of a smaller model, such as `gpt-oss:20b`, and the agent hands them small jobs as
 subagents. minifleet does the parts that no off-the-shelf tool covered for this setup:
 
-- **A router that understands subagents.** One OpenAI-compatible address for all the Macs. Each conversation
-  stays on one Mac, so that Mac's prompt cache stays warm. New conversations go to the least busy Mac that has
-  the model, and a request fails over to another Mac when one disappears. Parallel subagents are told apart even
-  when the agent gives them all the parent's session ID. [How it works →](docs/routing.md)
+- **A router that understands subagents.** One OpenAI-compatible address for all the Macs, and optionally a faster
+  machine for big requests. Each conversation stays on one machine, so its prompt cache stays warm. The router knows
+  who is asking (main agent or subagent), keeps the waiting line itself, sends requests too big for a Mac to the big
+  machine, and fails over when one disappears. Parallel subagents are told apart even when the agent gives them all
+  the parent's session ID. [How it works →](docs/routing.md)
 - **Model staging from one library.** Pull a model once, then copy it to every Mac over the LAN. Each file is
   hash-checked, a free-disk reserve is kept, and a half-copied model is never served.
 - **A node kit.** A fixed Ollama version that starts at boot and restarts if it stops, and nightly log trimming.
@@ -26,7 +27,7 @@ subagents. minifleet does the parts that no off-the-shelf tool covered for this 
 - **Agent wiring.** `minifleet new` creates a project whose opencode config uses only your local models, with
   the Mac pool as a subagent and written rules for briefing helpers and checking their work.
 
-minifleet uses only the Python standard library: no dependencies, under 2,000 lines.
+minifleet uses only the Python standard library: no dependencies, about 2,500 lines.
 
 ## Is this for you?
 
@@ -109,7 +110,7 @@ Start the background services:
 ```bash
 minifleet services install         # writes the systemd user units
 minifleet tunnels                  # one SSH tunnel per Mac
-minifleet pool start               # the router on 127.0.0.1:11720
+minifleet router start             # the router on 127.0.0.1:11720
 minifleet monitor start            # the status page on 127.0.0.1:8099
 loginctl enable-linger $USER       # so they start at boot without a login
 ```
@@ -140,7 +141,7 @@ To use an existing project instead, add the provider and the `mac-helper` subage
 | `minifleet clean [nodes]` | Run the nightly cleanup now and show free disk |
 | `minifleet tunnels` | Start one SSH tunnel service per Mac, and stop tunnels to removed Macs |
 | `minifleet services install` | Write the systemd user units with this install's Python and config path |
-| `minifleet pool status\|start\|stop\|restart\|serve` | The router (`serve` runs it in the foreground) |
+| `minifleet router status\|start\|stop\|restart\|serve` | The router (`serve` runs it in the foreground). `pool` is an alias |
 | `minifleet monitor status\|start\|stop\|restart\|serve\|demo` | The status page (`demo` shows made-up data, no fleet needed) |
 | `minifleet skill` | Regenerate `SKILL.md` for coding agents from the config and what is staged |
 | `minifleet new NAME` | Start a project from the template, with a first git commit |
@@ -164,6 +165,7 @@ left open on a spare screen, and also works on a phone. [Design and data →](do
 |---|---|
 | `gpt-oss:20b` on an M4 Mac mini, 24 GB | writes 21–26 tokens/s, reads 170–400 tokens/s; tool calling works; 64k context, of which opencode can use about 45k |
 | An idle Mac with the model loaded | about 4 W and 36 °C |
+| A 35B-parameter MoE model on the same 24 GB Mac, with the memory settings in the [field notes](docs/lessons.md) | writes 22-24 tokens/s, reads 145-190 tokens/s up to 41k-token prompts; five Macs write 118 tokens/s together |
 | A 35B-parameter MoE model (3B active, 4-bit) on the controller, an NVIDIA DGX Spark with 4 slots | reads 1,600-1,860 tokens/s; writes 53 tokens/s with one request running, 21 each (about 85 in total) with four |
 | Staging the 13.8 GB model over 10 GbE | about 34 s per Mac; four Macs at once share about 1,170 MB/s |
 | The same copy to a Mac behind a 100 Mb/s switch | 1,533 s, and it slowed the controller's other traffic ([field notes](docs/lessons.md)) |
@@ -187,8 +189,8 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 
 ## Limitations
 
-- Pool members must run macOS. Linux machines can be shown on the monitor but not added to the pool yet.
-- The background services use systemd. On other systems, run `minifleet pool serve` and
+- The nodes must run macOS. A Linux GPU box can be added as the router's big lane (`[router.big]`), but minifleet does not install or stage models on it.
+- The background services use systemd. On other systems, run `minifleet router serve` and
   `minifleet monitor serve` under whatever supervisor you use.
 - Staging relies on Ollama's on-disk model layout (`manifests/` + `blobs/`), which Ollama could change.
   Keep the kit's version fixed.

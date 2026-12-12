@@ -13,6 +13,7 @@ import tomllib
 ENV_VAR = "MINIFLEET_CONFIG"
 DEFAULT_PATH = "~/.config/minifleet/fleet.toml"
 
+ENV_NAME = re.compile(r"[A-Z_][A-Z0-9_]*")
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 SAFE_USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
 SAFE_HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:%-]{0,252}")  # host name, IPv4 or IPv6 (no brackets)
@@ -65,6 +66,11 @@ class Config:
         self.num_parallel = int(d.get("num_parallel", 1))
         self.disk_reserve_gb = float(d.get("disk_reserve_gb", 40))
         self.clean_caches = bool(d.get("clean_caches_and_trash", False))
+        self.serve_env: dict[str, str] = {}
+        for k, v in (d.get("serve_env") or {}).items():
+            if not ENV_NAME.fullmatch(str(k)):
+                raise ConfigError(f"defaults.serve_env: {k!r} is not an environment variable name")
+            self.serve_env[str(k)] = str(v)
         self.pool_host, self.pool_port = _listen(d.get("pool_listen", "127.0.0.1:11720"), "defaults.pool_listen")
 
         base = int(d.get("tunnel_base_port", 11711))
@@ -92,6 +98,7 @@ class Config:
             raise ConfigError("two nodes (or a node and the pool) use the same local port; set local_port explicitly")
 
         self.models: dict[str, dict] = data.get("models") or {}
+        self.router_raw: dict = data.get("router") or {}  # read by router.settings(), which says what is wrong with it
 
         m = data.get("monitor") or {}
         self.monitor_host, self.monitor_port = _listen(m.get("listen", "127.0.0.1:8099"), "monitor.listen")

@@ -65,7 +65,7 @@ The library is simply an Ollama store (`manifests/registry.ollama.ai/...` plus `
 | Unit | Runs |
 |---|---|
 | `minifleet-tunnel@<node>.service` | `ssh -N -L 127.0.0.1:<local_port>:127.0.0.1:<remote_port> <node>`, settings in `<state_dir>/tunnels/<node>.env` |
-| `minifleet-pool.service` | `python -m minifleet --config <path> pool serve` |
+| `minifleet-router.service` | `python -m minifleet --config <path> router serve` |
 | `minifleet-monitor.service` | `python -m minifleet --config <path> monitor serve` |
 
 All three restart themselves if they stop. With `loginctl enable-linger $USER` they also start at boot.
@@ -75,7 +75,7 @@ All three restart themselves if they stop. With `loginctl enable-linger $USER` t
 | Path | What |
 |---|---|
 | `~/.config/minifleet/fleet.toml` | the config (`--config` or `$MINIFLEET_CONFIG` to move it) |
-| `~/.local/share/minifleet/` (`state_dir`) | `library/`, `logs/pool.log`, `tunnels/*.env`, `monitor.db`, `SKILL.md` |
+| `~/.local/share/minifleet/` (`state_dir`) | `library/`, `logs/router.log`, `tunnels/*.env`, `monitor.db`, `SKILL.md` |
 | `~/.ssh/cm-minifleet-*` | shared SSH connections the monitor reuses between polls |
 
 ## Why minifleet combines existing tools

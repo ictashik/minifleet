@@ -63,7 +63,7 @@ Never let two agents edit the same file.
 - Up to @NODES@ `mac-helper` jobs at once.
 - If a helper can't be reached, carry on yourself (or with a subagent on your own model) and tell the owner.
 - Agents never SSH into the nodes, stage or remove models, restart servers, or run `minifleet` commands,
-  except the read-only `minifleet status` and `minifleet pool status`.
+  except the read-only `minifleet status` and `minifleet router status`.
 
 ## Wiring a project by hand (owner)
 

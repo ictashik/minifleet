@@ -75,5 +75,18 @@ def test_node_scripts_are_filled(cfg):
 
 def test_units_use_this_python_and_config(cfg):
     units = unit_texts(cfg)
-    assert f"--config {cfg.path} pool serve" in units["minifleet-pool.service"]
+    assert f"--config {cfg.path} router serve" in units["minifleet-router.service"]
     assert "${KEY}" in units["minifleet-tunnel@.service"] and "%i.env" in units["minifleet-tunnel@.service"]
+
+
+def test_installing_units_retires_the_old_pool_unit(cfg, tmp_path, monkeypatch):
+    from minifleet import services
+
+    monkeypatch.setattr(services, "UNIT_DIR", str(tmp_path))
+    calls = []
+    monkeypatch.setattr(services, "systemctl", lambda *a, **k: calls.append(a))
+    old = tmp_path / "minifleet-pool.service"
+    old.write_text("[Unit]\nDescription=the 0.1 pool\n")
+    services.install_units(cfg)
+    assert not old.exists() and (tmp_path / "minifleet-router.service").exists()
+    assert ("disable", "--now", "minifleet-pool.service") in calls

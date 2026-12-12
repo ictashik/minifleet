@@ -46,8 +46,10 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("tunnels", help="start (or restart) one SSH tunnel service per node")
     sp = sub.add_parser("services", help="write the systemd user units (tunnels, router, monitor)")
     sp.add_argument("action", choices=["install"], nargs="?", default="install")
-    sp = sub.add_parser("pool", help="the router: one OpenAI-compatible address for every node")
-    sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve"], nargs="?", default="status")
+    for name, text in (("router", "the router: one OpenAI-compatible address for every machine, with a waiting line"),
+                       ("pool", "alias of router (the name before 0.2)")):
+        sp = sub.add_parser(name, help=text)
+        sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve"], nargs="?", default="status")
     sp = sub.add_parser("monitor", help="the status page with history")
     sp.add_argument("action", choices=["status", "start", "stop", "restart", "serve", "demo"], nargs="?", default="status")
     sp.add_argument("--listen", metavar="HOST:PORT", help="override monitor.listen (serve and demo only)")
@@ -101,9 +103,9 @@ def cmd_node_setup(cfg: Config, names: list[str]) -> int:
     return 0 if ok else 1
 
 
-def pool_status(cfg: Config) -> dict | None:
-    url = f"http://127.0.0.1:{cfg.pool_port}/pool/status" if cfg.pool_host in ("0.0.0.0", "::") else \
-        f"http://{cfg.pool_host}:{cfg.pool_port}/pool/status"
+def router_status(cfg: Config) -> dict | None:
+    host = "127.0.0.1" if cfg.pool_host in ("0.0.0.0", "::") else cfg.pool_host
+    url = f"http://{host}:{cfg.pool_port}/router/status"
     try:
         with urllib.request.urlopen(url, timeout=3) as r:
             return json.load(r)
@@ -111,31 +113,35 @@ def pool_status(cfg: Config) -> dict | None:
         return None
 
 
-def cmd_pool(cfg: Config, action: str) -> int:
-    from minifleet import pool, services
+def cmd_router(cfg: Config, action: str) -> int:
+    from minifleet import router, services
 
     if action == "serve":
-        pool.serve(cfg)
+        router.serve(cfg)
         return 0
     if action in ("start", "stop", "restart"):
-        if not services.control(services.POOL, action):
+        if not services.control(services.ROUTER, action):
             return 1
         if action == "stop":
             return 0
         import time
 
         for _ in range(20):
-            if pool_status(cfg):
+            if router_status(cfg):
                 break
             time.sleep(0.5)
-    st = pool_status(cfg)
+    st = router_status(cfg)
     if not st:
-        print(f"the router is not answering on {cfg.pool_host}:{cfg.pool_port} (start it with: minifleet pool start)")
+        print(f"the router is not answering on {cfg.pool_host}:{cfg.pool_port} (start it with: minifleet router start)")
         return 1
-    print(f"router on {cfg.pool_url}, {st['conversations']} pinned conversation(s)")
+    running = len(st["active"]) - len(st["waiting"])
+    print(f"router on {cfg.pool_url}: {len(st['waiting'])} waiting, {running} running, {st['conversations']} conversation(s) remembered")
     for n, b in st["backends"].items():
-        print(f"  {n:14} {'up' if b['healthy'] else 'DOWN':5} server {b['version'] or '-':8} in progress {b['inflight']}, "
+        state = f" [{b['state']}]" if b.get("state") else ""
+        print(f"  {n:14} {'up' if b['up'] else 'DOWN':5}{state} server {b['version'] or '-':8} in progress {b['inflight']}/{b['slots']}, "
               f"served {b['served']}, pinned {b['pinned']}, models: {', '.join(b.get('models', [])) or 'none'}")
+    if st["counts"]:
+        print("  why requests went where: " + ", ".join(f"{k} {v}" for k, v in sorted(st["counts"].items())))
     return 0
 
 
@@ -203,11 +209,11 @@ def run(args) -> int:
 
         for path in services.install_units(cfg):
             print(f"wrote {path}")
-        print("next: minifleet tunnels && minifleet pool start && minifleet monitor start\n"
+        print("next: minifleet tunnels && minifleet router start && minifleet monitor start\n"
               "so they also start at boot without a login: loginctl enable-linger $USER")
         return 0
-    if args.cmd == "pool":
-        return cmd_pool(cfg, args.action)
+    if args.cmd in ("router", "pool"):
+        return cmd_router(cfg, args.action)
     if args.cmd == "monitor":
         return cmd_monitor(cfg, args.action, args.listen)
     if args.cmd == "skill":

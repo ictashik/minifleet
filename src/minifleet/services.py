@@ -19,7 +19,9 @@ from minifleet.config import Config
 
 UNIT_DIR = os.path.expanduser("~/.config/systemd/user")
 TUNNEL = "minifleet-tunnel@{}.service"
-POOL = "minifleet-pool.service"
+ROUTER = "minifleet-router.service"
+POOL = ROUTER  # the router replaced the pool (0.2); the old name still works in code
+OLD_POOL = "minifleet-pool.service"
 MONITOR = "minifleet-monitor.service"
 
 
@@ -48,12 +50,12 @@ RestartSec=5
 [Install]
 WantedBy=default.target
 """,
-        POOL: f"""[Unit]
-Description=minifleet: router, one OpenAI-compatible address for every node
+        ROUTER: f"""[Unit]
+Description=minifleet: router, one OpenAI-compatible address for every machine
 After=network-online.target
 
 [Service]
-ExecStart={py} -m minifleet --config {conf} pool serve
+ExecStart={py} -m minifleet --config {conf} router serve
 Restart=always
 RestartSec=5
 
@@ -83,6 +85,10 @@ def install_units(cfg: Config) -> list[str]:
         with open(path, "w") as f:
             f.write(text)
         written.append(path)
+    old = os.path.join(UNIT_DIR, OLD_POOL)
+    if os.path.exists(old):  # 0.1 installs: the router took over the pool's address, so retire the old unit
+        systemctl("disable", "--now", OLD_POOL)
+        os.remove(old)
     systemctl("daemon-reload")
     return written
 
