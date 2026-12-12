@@ -33,6 +33,33 @@ To use your own template, set `[projects] template = "~/my-template"`. Files are
 `@POOL_URL@`, `@POOL_MODEL@`, `@POOL_CONTEXT@`, `@MAIN_URL@`, `@MAIN_MODEL@`, `@MAIN_CONTEXT@`, `@NODES@` and
 `@SKILL@` filled in. A file named `gitignore` becomes `.gitignore`.
 
+## Main agent and subagents through the router
+
+The router takes the **main agent's** requests too, so it can keep the big machine's slots for it and see the whole
+load. That is two providers that point at the same router, one per path:
+
+```json
+{
+  "model": "router-main/qwen4",
+  "small_model": "router-main/qwen4",
+  "provider": {
+    "router-main": { "npm": "@ai-sdk/openai-compatible", "name": "Router: main agent",
+      "options": { "baseURL": "http://127.0.0.1:11720/main/v1" },
+      "models": { "qwen4": { "name": "Qwen4 (main)", "tool_call": true, "reasoning": true,
+                             "limit": { "context": 262144, "output": 20000 } } } },
+    "router-sub": { "npm": "@ai-sdk/openai-compatible", "name": "Router: helpers",
+      "options": { "baseURL": "http://127.0.0.1:11720/sub/v1" },
+      "models": { "qwen4": { "name": "Qwen4 (helpers)", "tool_call": true, "reasoning": true,
+                             "limit": { "context": 131072, "output": 8000 } } } }
+  },
+  "agent": { "mac-helper": { "mode": "subagent", "model": "router-sub/qwen4", "description": "..." } }
+}
+```
+
+`qwen4` is whatever you set as `[router] model`. Use a smaller context limit for the helper provider than for the main
+one: a helper that grows past what a Mac can hold moves to the big lane, and a lower limit makes opencode compact it
+before it holds a big slot for long. See [routing](routing.md) for what the router does with each role.
+
 ## An existing project
 
 Add the pool provider and the subagent to its `opencode.json`:

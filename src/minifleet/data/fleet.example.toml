@@ -30,6 +30,9 @@ kit = "~/.local/share/minifleet/dist/ollama-darwin-0.40.21.tgz"
 # Context window per node. On a 24 GB M4 with gpt-oss:20b, 65536 fits (opencode can use about 45k of it).
 # context = 65536
 # num_parallel = 1
+# Extra environment for each node's model server, written into serve.sh. Large models on a 24 GB Mac need these
+# (see docs/lessons.md, "A big MoE model on a 24 GB Mac"):
+# serve_env = { LLAMA_ARG_REPACK = "false", LLAMA_ARG_CACHE_RAM = "0", LLAMA_ARG_CTX_CHECKPOINTS = "4" }
 
 # `minifleet stage` refuses to copy a model if it would leave less free disk than this on the node.
 # disk_reserve_gb = 40
@@ -38,7 +41,7 @@ kit = "~/.local/share/minifleet/dist/ollama-darwin-0.40.21.tgz"
 # it also deletes caches older than 2 days and empties the Trash.
 # clean_caches_and_trash = false
 
-# The router (minifleet pool): one OpenAI-compatible address for every node. No authentication: keep it on
+# The router (minifleet router): one OpenAI-compatible address for every machine. No authentication: keep it on
 # 127.0.0.1 unless you know who can reach it.
 # pool_listen = "127.0.0.1:11720"
 
@@ -71,6 +74,26 @@ hw = "Mac mini M4 · 24 GB"
 
 [models."gpt-oss:20b"]
 notes = "OpenAI gpt-oss 20B (Apache-2.0), MXFP4, about 13 GB loaded. On an M4 Mac mini: writes 21-26 tokens/s, reads 170-400 tokens/s; tool calling works."
+
+# ------------------------------------------------------------------------------------------------ router
+# Optional. Without a [router.big] lane the router spreads requests over the nodes above and keeps the waiting line.
+# See docs/routing.md for every rule and setting.
+#
+# [router]
+# model = "qwen4"                # one name clients may use for every lane (the router rewrites it to each machine's tag)
+#
+# [router.big]                   # a faster machine with several slots and a large window, on 127.0.0.1:<port>
+# name = "controller"
+# port = 11434
+# model = "qwen4:35b-a3b"
+# slots = 4                      # OLLAMA_NUM_PARALLEL on that server
+# context = 262144               # tokens per slot
+#
+# [router.limits]
+# size_tokens = 48000            # a request estimated above this goes to the big lane
+# fresh_tokens = 15000           # a helper with more than this to read fresh goes to the big lane
+# spill_wait_s = 15              # a helper waits this long for a node, then takes a free big-lane slot
+# enforce_output_cap = false     # copy max_completion_tokens into max_tokens (Ollama ignores the former)
 
 # ------------------------------------------------------------------------------------------------ monitor
 [monitor]

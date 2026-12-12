@@ -100,6 +100,33 @@ seconds**. Later turns are cheap because the Mac keeps the cache, but only for t
 Two things follow: don't start a helper for a ten-second job, and keep a helper's conversation on one Mac (the
 router does).
 
+## One Mac keeps the cache of one conversation
+
+With one slot, a Mac holds the prompt cache of the conversation it served last. If conversation B runs in
+between, conversation A is read again from the start when it returns. So "stays on its Mac" is not enough: a
+Mac that serves two conversations alternately re-reads both. The router counts which conversation each Mac last
+served and treats a returning one as cold.
+
+## A big MoE model on a 24 GB Mac
+
+Running Qwen4 35B-A3B (a 36 GB file at 4-bit) on 24 GB M4 Mac minis took four changes before reading speed was
+steady. Without them reading fell from about 170 to about 50 tokens/s after a few long prompts.
+
+- **Keep the weights memory-mapped.** About 14 GB of the file is a lookup table that is read a few rows at a
+  time. Ollama turns mmap off when a model only partly fits the GPU (`disabling mmap ... reason=metal_partial_offload`
+  in its log), which reads the whole table into RAM. A derived model with `PARAMETER use_mmap true` fixes it.
+- **`LLAMA_ARG_REPACK=false`.** The default copies the CPU-side experts into a repacked buffer in ordinary RAM
+  (about 4.8 GB) that can't be dropped, only swapped.
+- **`LLAMA_ARG_CACHE_RAM=0` and `LLAMA_ARG_CTX_CHECKPOINTS=4`.** llama-server keeps an 8 GiB host prompt cache and
+  up to 32 context checkpoints of 63 MB each. On a Mac with no spare RAM they push the model out of memory, and
+  the GPU sits 75-90% idle while the SSD pages the weights in at 300-500 MB/s.
+- **No speculative (MTP) draft on the Mac.** It accepted 29% of drafted tokens and the draft layer's extra
+  memory pushed experts out of RAM: writing fell from 26.5 to 19.8 tokens/s.
+
+Result on a 24 GB M4 with a 64k context: writes **22-24 tokens/s** and reads **145-190 tokens/s**, up to 41k-token
+prompts included. Five Macs at once wrote 118 tokens/s in total. Set the three environment variables in
+`[defaults] serve_env` (see the example config).
+
 ## Small things that cost time
 
 - **zsh is the macOS login shell, and it fails on an unmatched glob** (`no matches found: blobs/sha256-*`).
