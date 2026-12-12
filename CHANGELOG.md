@@ -3,6 +3,12 @@
 All notable changes to minifleet are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+- The router gave a node back after the client had already seen the end of the reply, so a request that
+  followed at once could find the node busy. It is now released first.
+
 ## [0.1.0] - 2026-12-11
 
 First public release, extracted from a working five-Mac setup.

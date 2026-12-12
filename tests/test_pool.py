@@ -111,3 +111,11 @@ def test_forgets_idle_conversations(fake_ollama, pool_server):
     post(port, chat("job"))
     pool.check_all()
     assert pool.status()["conversations"] == 0
+
+
+def test_node_is_free_by_the_time_the_client_has_the_whole_reply(fake_ollama, pool_server):
+    a = fake_ollama("a")
+    pool, port = pool_server([a])
+    for i in range(40):  # a race, so repeat: the count must already be zero when the reply has been read
+        post(port, chat(f"job {i}"))
+        assert pool.status()["backends"]["a"]["inflight"] == 0
