@@ -13,7 +13,7 @@ machine that can take them, it keeps the waiting line itself, and it fails over.
 |---|---|---|
 | **nodes** | the Macs. Slow readers, a small window, **one request at a time**, many of them | `[nodes.*]` |
 | **big** | optional. One faster machine with several slots and a large window, such as a GPU box on the controller | `[router.big]` |
-| **shared** | optional and experimental: a machine whose owner's jobs come first, used only while it is idle | `[router.shared]` |
+| **shared** | optional and experimental: a machine whose owner's jobs come first, used only while it is idle ([how](shared-gpu.md)) | `[router.shared]` |
 
 Without a big lane the router is a nodes-only router with a waiting line, and the rules that name the big lane do not apply.
 

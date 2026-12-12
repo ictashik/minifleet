@@ -90,3 +90,10 @@ def test_installing_units_retires_the_old_pool_unit(cfg, tmp_path, monkeypatch):
     services.install_units(cfg)
     assert not old.exists() and (tmp_path / "minifleet-router.service").exists()
     assert ("disable", "--now", "minifleet-pool.service") in calls
+
+
+def test_router_script_prints_the_shared_machine_check(capsys):
+    assert cli.main(["router", "script"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("#!/usr/bin/env bash") and "foreign=" in out and "<defunct>" in out
+

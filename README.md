@@ -207,6 +207,7 @@ See [SECURITY.md](SECURITY.md) to report a problem.
 - [Setting up the Macs](docs/node-setup.md)
 - [Agents](docs/agents.md): opencode wiring, `SKILL.md`, rules for delegating
 - [Monitor](docs/monitor.md): what it shows and its design
+- [A shared GPU machine](docs/shared-gpu.md): use someone else's GPU only while it is idle (experimental)
 - [Field notes](docs/lessons.md): what went wrong, and what the measurements showed, while building the reference setup
 - [FAQ](docs/faq.md): vLLM or Ollama? Should reading and writing run on different machines?
 

@@ -819,3 +819,56 @@ def test_owner_needs_the_machine_mid_answer_so_the_client_sees_it_cut_off(live):
     time.sleep(0.3)
     assert lv.fleet.shared.inflight == 0
     assert lv.fleet.recent[-1]["status"] == "preempted"
+
+
+# ------------------------------------------------------------------------------------------------ the shared machine's status check
+def _poll_with(monkeypatch, stdout, returncode=0, stderr=""):
+    import subprocess
+
+    st = make_st(shared={**SHARED, "key": "/tmp/k"})
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, returncode, stdout, stderr))
+    return R.make_ssh_poll(st)
+
+
+def test_poll_reads_the_status_script_output(monkeypatch):
+    poll = _poll_with(monkeypatch, "flag=1\ngpu=37,40100\nforeign=123,12000,python job.py --video\n")
+    assert poll() == {"flag": True, "util": 37, "free_mb": 40100, "foreign": ["123,12000,python job.py --video"]}
+    assert _poll_with(monkeypatch, "flag=0\ngpu=0,45000\n")()["foreign"] == []
+
+
+def test_poll_fails_loudly_on_garbage_or_ssh_errors(monkeypatch):
+    with pytest.raises(RuntimeError, match="unexpected answer"):
+        _poll_with(monkeypatch, "nvidia-smi: command not found")()
+    with pytest.raises(RuntimeError, match="Permission denied"):
+        _poll_with(monkeypatch, "", returncode=255, stderr="Permission denied (publickey)")()
+
+
+def test_status_script_ignores_our_own_and_dead_processes(tmp_path):
+    """Run the real script with stub nvidia-smi and ps: ours and <defunct> are skipped, a stranger is reported."""
+    import subprocess
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "nvidia-smi").write_text(
+        '#!/bin/bash\ncase "$*" in\n*query-gpu*) echo "12, 40000";;\n*compute-apps*) printf "11, 500\\n22, 700\\n33, 9000\\n";;\nesac\n'
+    )
+    ps_stub = (
+        "#!/bin/bash\n"
+        'case "$*" in\n'
+        '*"-p 11"*) echo "/home/x/llm/ollama runner";;\n'
+        '*"-p 22"*) echo "[ollama] <defunct>";;\n'
+        '*) echo "python reconstruct.py";;\n'
+        "esac\n"
+    )
+    (bin_dir / "ps").write_text(ps_stub)
+    for f in bin_dir.iterdir():
+        f.chmod(0o755)
+    flag = tmp_path / "flag"
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin", "HOME": str(tmp_path), "MINIFLEET_OWN": "/home/x/llm/", "MINIFLEET_FLAG": str(flag)}
+    script = os.path.join(os.path.dirname(R.__file__), "data", "gpu_status.sh")
+    out = subprocess.run(["bash", script], capture_output=True, text=True, env=env).stdout.splitlines()
+    assert out[0] == "flag=0" and out[1] == "gpu=12,40000"
+    assert out[2:] == ["foreign=33,9000,python reconstruct.py"]
+    flag.write_text("")
+    assert subprocess.run(["bash", script], capture_output=True, text=True, env=env).stdout.splitlines()[0] == "flag=1"
+

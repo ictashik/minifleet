@@ -11,7 +11,9 @@ and versions follow [Semantic Versioning](https://semver.org/).
   Mac, size estimates learned from the servers' token counts, helpers spilling to the big lane after a wait, small main requests
   using an idle Mac, a cold-cache check for a node that served another conversation in between, a live request log and
   `/router/status`. Requests are not refused on a size guess alone.
-- `[router.shared]` (experimental): use a machine only while its owner's jobs leave it idle. See [routing](docs/routing.md).
+- `[router.shared]` (experimental): use a machine only while its owner's jobs leave it idle, and get out of the way within
+  seconds when they start. `minifleet router script` prints the status check to install on that machine. See
+  [shared-gpu](docs/shared-gpu.md).
 - `[defaults] serve_env`: extra environment for the node servers, written into `serve.sh`.
 - `enforce_output_cap`: copy `max_completion_tokens` into `max_tokens`, which Ollama honours.
 
