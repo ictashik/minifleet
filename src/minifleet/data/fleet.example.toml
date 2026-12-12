@@ -101,6 +101,8 @@ notes = "OpenAI gpt-oss 20B (Apache-2.0), MXFP4, about 13 GB loaded. On an M4 Ma
 listen = "127.0.0.1:8099"
 interval_seconds = 30
 retention_days = 30
+# Where the router's live status is read for the ROUTER sidebar. The default is the router's own address.
+# router_status_url = "http://127.0.0.1:11720/router/status?recent=60"
 
 # Every node above is shown automatically. Add other machines here (Linux boxes with NVIDIA GPUs, or the
 # controller itself with kind = "local"). model_port: the machine's Ollama port on 127.0.0.1, if it runs one.

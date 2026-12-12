@@ -156,7 +156,8 @@ To use an existing project instead, add the provider and the `mac-helper` subage
 It reads every Mac and any Linux GPU boxes you list, every 30 seconds over SSH, using tools that need no admin
 rights. On Linux that's `nvidia-smi` and `/proc`. On macOS it's the built-in tools plus
 [macmon](https://github.com/vladkens/macmon) if you install it, which adds temperatures, power and fans. The
-history goes to SQLite. Every status carries an icon and a word as well as a color. The page is dark, meant to be
+history goes to SQLite. A **ROUTER** sidebar shows the waiting line, what is running and where each request went and why.
+Every status carries an icon and a word as well as a color. The page is dark, meant to be
 left open on a spare screen, and also works on a phone. [Design and data →](docs/monitor.md)
 
 ## Numbers from the reference setup

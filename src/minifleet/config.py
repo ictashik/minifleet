@@ -107,6 +107,7 @@ class Config:
         self.monitor_db = _path(m.get("db") or os.path.join(self.state_dir, "monitor.db"))
         pool_addr = "127.0.0.1" if self.pool_host in ("0.0.0.0", "::", "") else self.pool_host
         self.pool_status_url = m.get("pool_status_url", f"http://{pool_addr}:{self.pool_port}/pool/status")
+        self.router_status_url = m.get("router_status_url", f"http://{pool_addr}:{self.pool_port}/router/status?recent=60")
         self.monitor_hosts: list[dict] = []
         for i, h in enumerate(m.get("host") or []):
             name, kind = h.get("name"), h.get("kind", "linux")

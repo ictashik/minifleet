@@ -15,7 +15,11 @@ and versions follow [Semantic Versioning](https://semver.org/).
 - `[defaults] serve_env`: extra environment for the node servers, written into `serve.sh`.
 - `enforce_output_cap`: copy `max_completion_tokens` into `max_tokens`, which Ollama honours.
 
+- Monitor: a **ROUTER** sidebar (waiting line, running requests, where recent requests went and why, reason counts), fed by
+  `/api/router`; demo mode shows made-up router data.
+
 ### Changed
+- Monitor: Macs have their own temperature limits (warning 105 °C, critical 110 °C); NVIDIA and others keep 80 and 88 °C.
 - The background unit is `minifleet-router.service`; `services install` retires `minifleet-pool.service` on upgrade.
 - The router's status is also at `/pool/status`, and replies still carry `X-Pool-Backend`, so the monitor and clients keep working.
 

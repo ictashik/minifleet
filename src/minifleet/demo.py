@@ -95,6 +95,59 @@ class DemoSource:
             cards.append(host_card(h, s))
         return {"hosts": cards, "pool": {"up": True, "conversations": sum(1 for c in cards if c.get("jobs_active"))}}
 
+    def router_status(self) -> dict:
+        """Made-up router state for the sidebar: a main agent on the controller, helpers on the busy Macs, a short line."""
+        now = time.time()
+        macs = [h["name"] for h in self.hosts if h["group"] == "macs"]
+        reasons = ["pinned", "least-busy", "least-busy", "fresh", "size", "spill", "main-spill"]
+        active, backends = [], {}
+        for i, n in enumerate(macs):
+            if busy(n, now):
+                age = (now - self.started) % 70 + 3 * i
+                active.append({
+                    "id": 100 + i, "state": "running", "role": "sub", "key": f"{i}a{i}b:{7 * i + 11:08x}", "project": "demo",
+                    "backend": n, "reason": "pinned" if i % 2 else "least-busy", "est_tokens": 8000 + 3000 * i,
+                    "arrival": now - age - 1, "queued_s": 1.0, "run_s": round(age, 1),
+                })
+        active.append({
+            "id": 90, "state": "running", "role": "main", "key": "main0000:00c0ffee", "project": "demo", "backend": "controller",
+            "reason": "main", "est_tokens": 61000, "arrival": now - 24, "queued_s": 0.0, "run_s": 24.0,
+        })
+        waiting = [{"role": "sub", "waited_s": 9.0, "est_tokens": 16000}] if int(now // 40) % 2 else []
+        for j, w in enumerate(waiting):
+            active.append({
+                "id": 120 + j, "state": "waiting", "role": w["role"], "key": f"wait000{j}:0badf00d", "project": "demo", "backend": None,
+                "reason": None, "est_tokens": w["est_tokens"], "arrival": now - w["waited_s"], "queued_s": w["waited_s"], "run_s": 0.0,
+            })
+        recent = []
+        for k in range(14):
+            r = _r("recent", k // 1)
+            role = "main" if k % 4 == 0 else "sub"
+            backend = "controller" if role == "main" or reasons[k % 7] in ("fresh", "size", "spill") else macs[k % len(macs)]
+            recent.append({
+                "id": 80 - k, "ts": now - 22 * (k + 1), "arrival": now - 22 * (k + 1) - 5, "role": role,
+                "key": f"{k}x{k}y{k}:{k * 977 + 5:08x}",
+                "project": "demo", "state": "done" if k != 9 else "gone", "status": 200 if k != 9 else "cancelled", "backend": backend,
+                "reason": "main" if role == "main" else reasons[k % 7], "est_tokens": 5000 + 4000 * k, "tokens": 5200 + 4100 * k,
+                "out_tokens": r.randint(40, 1800), "queued_s": round(r.uniform(0, 3) if k % 5 else r.uniform(15, 40), 1),
+                "run_s": round(r.uniform(4, 70), 1),
+            })
+        for h in self.hosts:
+            if h["group"] == "macs" or h["name"] == "controller":
+                n, big = h["name"], h["name"] == "controller"
+                run = [a for a in active if a["backend"] == n and a["state"] == "running"]
+                backends[n] = {
+                    "kind": "big" if big else "mac", "state": None, "state_since": 0, "foreign": [], "healthy": True, "up": True,
+                    "version": SERVER, "models": [MODEL], "inflight": len(run), "main_inflight": sum(a["role"] == "main" for a in run),
+                    "sub_inflight": sum(a["role"] == "sub" for a in run), "served": self.served.get(n, 40), "pinned": 2,
+                    "context": 262144 if big else 65536, "slots": 4 if big else 1,
+                }
+        return {"now": now, "up": True, "active": active, "recent": recent, "backends": backends, "waiting": waiting, "conversations": 9,
+                "chars_per_token": 3.9,
+                "counts": {"main": 21, "pinned": 38, "least-busy": 29, "fresh": 6, "size": 3, "spill": 4, "main-spill": 2,
+                                                   "to_big": 28, "to_mac": 75},
+                "limits": {"spill_wait_s": 15}, "big": {"sub_cap": 2, "reserve_main": 2}, "shared": None}
+
     def history(self, rng: str) -> dict:
         span = RANGES.get(rng, RANGES["6h"])
         bucket = max(self.interval, span // 120)
