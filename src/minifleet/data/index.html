@@ -110,6 +110,35 @@ footer { padding: 18px 24px 26px; color: var(--muted); font: 11px var(--mono); l
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cards.servers, .cards.macs { grid-template-columns: 1fr; }
 }
+
+/* Router sidebar: the waiting line, what is running, and where recent requests went and why. */
+#side { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; z-index: 20; overflow-y: auto; background: var(--surface);
+  border-left: 1px solid var(--border); padding: 14px 16px 28px; }
+body.side-open { padding-right: 360px; }
+#side .hd { display: flex; align-items: center; gap: 10px; }
+#side .hd b { font: 600 13px var(--mono); letter-spacing: .14em; }
+#side .hd button { margin-left: auto; font: 16px var(--mono); line-height: 1; color: var(--ink2); background: none; border: 1px solid var(--border); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+#side .sum { color: var(--ink2); font: 12px var(--mono); margin: 6px 0 2px; }
+#side h3 { font: 600 11px var(--mono); letter-spacing: .14em; color: var(--muted); margin: 18px 0 6px; display: flex; justify-content: space-between; }
+#side h3 span { font-weight: 400; letter-spacing: 0; }
+#side .none { color: var(--muted); font-size: 12px; padding: 4px 0; }
+.cap { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font: 12px var(--mono); color: var(--ink2); }
+.slots { display: inline-flex; gap: 3px; }
+.slot { width: 14px; height: 10px; border-radius: 2px; background: var(--track, #1f252c); box-shadow: inset 0 0 0 1px var(--grid); }
+.slot.on { background: var(--active, #9887ef); box-shadow: 0 0 6px 1px rgba(152,135,239,.5); }
+.rq { padding: 8px 0; border-bottom: 1px solid var(--grid); }
+.rq .l1 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rq .l2 { font: 11px var(--mono); color: var(--muted); margin-top: 3px; }
+.rq .l2 .warn { color: var(--warning); }
+.rq .st { margin-left: auto; font-size: 11px; color: var(--ink2); white-space: nowrap; }
+.rq .arrow { color: var(--muted); }
+.rq .why { font-size: 12px; color: var(--ink2); }
+.tag { font: 600 10px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; color: var(--ink2); }
+.tag.big { color: var(--gpu); border-color: var(--gpu); }
+.tag.main { color: var(--ink); border-color: var(--steel); }
+.rsn { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 12px; color: var(--ink2); }
+.rsn b { font: 600 12px var(--mono); color: var(--ink); text-align: right; }
+@media (max-width: 1200px) { body.side-open { padding-right: 0; } #side { width: min(400px, 100vw); box-shadow: -12px 0 30px rgba(0,0,0,.5); } }
 </style>
 </head>
 <body>
@@ -126,6 +155,7 @@ footer { padding: 18px 24px 26px; color: var(--muted); font: 11px var(--mono); l
   <div class="seg" role="group" aria-label="View" id="views">
     <button data-view="cards" aria-pressed="true">CARDS</button><button data-view="table">TABLE</button>
   </div>
+  <div class="seg" role="group" aria-label="Router sidebar"><button id="sidebtn" aria-pressed="false" title="Show the router's waiting line and where each request went">ROUTER</button></div>
 </div>
 <div class="kpis" id="kpis"></div>
 <main id="main">
@@ -140,6 +170,7 @@ footer { padding: 18px 24px 26px; color: var(--muted); font: 11px var(--mono); l
   Linux machines: GPU temperature and GPU power from nvidia-smi. Macs (macmon): GPU temperature, whole-Mac power draw, GPU memory reserved by a loaded model.
   "Power reported" adds both kinds. Helper jobs come from the minifleet router.
 </footer>
+<aside id="side" aria-label="Router: waiting line and recent routes" hidden></aside>
 <div id="tip" hidden></div>
 <script>
 "use strict";
@@ -358,6 +389,100 @@ refresh(true, false);
 setInterval(() => refresh(false, false), 15000);
 setInterval(() => refresh(true, false), 60000);
 setInterval(renderLive, 1000);
+
+// ---- Router sidebar (/api/router -> the router's /router/status)
+const REASON = { main: "main agent", escalated: "stays on the big machine", size: "too big for a node", fresh: "too much to read for a node",
+  pinned: "its own node", "least-busy": "least busy node", spill: "waited too long for a node", fallback: "other machine was down",
+  "nodes-down": "no node was up", "main-spill": "main agent: big machine full, small enough for a node", shared: "the shared machine was idle" };
+const SHARED_STATE = { free: "free, used when needed", busy: "its owner is using the GPU", cooldown: "owner's job just ended, waiting", off: "switch is off", unknown: "cannot be reached" };
+const fmtTok = (v) => v >= 1e6 ? (v / 1e6).toFixed(2) + "M" : v >= 1e3 ? (v / 1e3).toFixed(v >= 1e5 ? 0 : 1) + "k" : String(Math.round(v));
+const clockTime = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour12: false });
+const secs = (v) => v < 60 ? `${v.toFixed(v < 10 ? 1 : 0)} s` : `${Math.floor(v / 60)} min ${Math.round(v % 60)} s`;
+const tag = (text, cls) => el("span", "tag" + (cls ? " " + cls : ""), text);
+state.side = false; state.router = null; state.skew = 0;
+try { state.side = innerWidth >= 1200 && localStorage.getItem("minifleet.side") === "1"; } catch (e) { /* storage blocked: stay closed */ }
+
+function rqRow(d, r, mode) {
+  const row = el("div", "rq"), l1 = el("div", "l1"), l2 = el("div", "l2"), now = Date.now() / 1000 - state.skew;
+  const kind = (d.backends[r.backend] || {}).kind;
+  l1.append(tag(r.role === "main" ? "main" : "helper", r.role === "main" ? "main" : ""));
+  if (mode === "waiting") l1.append(el("span", "why", "waiting for a place"));
+  else l1.append(el("span", "arrow", "→"), tag(r.backend || "—", kind === "big" ? "big" : ""), el("span", "why", REASON[r.reason] || r.reason || ""));
+  const parts = [];
+  if (mode === "waiting") {
+    const w = now - r.arrival, long = d.limits && w > d.limits.spill_wait_s;
+    parts.push(el("span", long ? "warn" : null, `${long ? "! " : ""}waited ${secs(Math.max(0, w))}`));
+  } else if (mode === "running") {
+    if (r.queued_s >= .5) parts.push(`queued ${secs(r.queued_s)}`);
+    parts.push(`running ${secs(Math.max(0, now - (r.arrival + r.queued_s)))}`);
+  } else {
+    parts.unshift(clockTime(r.ts));
+    if (r.queued_s >= .5) parts.push(`queued ${secs(r.queued_s)}`);
+    parts.push(`ran ${secs(r.run_s)}`);
+    if (r.out_tokens && r.run_s > 1) parts.push(`wrote ${fmtTok(r.out_tokens)} · avg ${(r.out_tokens / r.run_s).toFixed(1)} tok/s`);
+    const st = el("span", "st");
+    if (r.state === "done") st.append(statusIcon("good"), " done");
+    else if (r.state === "gone") st.append(statusIcon("warning"), " left the line");
+    else st.append(statusIcon("critical"), ` ${r.state}${r.status ? " " + r.status : ""}`);
+    l1.append(st);
+  }
+  parts.push(r.tokens != null ? `${fmtTok(r.tokens)} tokens` : `~${fmtTok(r.est_tokens)} tokens`);
+  if (r.key) parts.push(`conv ${r.key.split(":")[1] || r.key}`);
+  parts.forEach((p, i) => { if (i) l2.append(" · "); l2.append(p); });
+  row.append(l1, l2); return row;
+}
+function slotBar(n, on) { const s = el("span", "slots"); for (let i = 0; i < n; i++) s.append(el("i", "slot" + (i < on ? " on" : ""))); return s; }
+function renderSide() {
+  const root = $("side"); if (!state.side) return;
+  const d = state.router; root.textContent = "";
+  const hd = el("div", "hd"); hd.append(el("b", null, "ROUTER"));
+  const x = el("button", null, "×"); x.title = "Close the sidebar"; x.setAttribute("aria-label", "Close the sidebar"); x.onclick = () => setSide(false);
+  hd.append(x); root.append(hd);
+  if (!d) { root.append(el("div", "none", "Loading…")); return; }
+  if (!d.up) { root.append(chip("serious", "Router not answering")); root.append(el("div", "none", "Start it with: minifleet router start")); return; }
+  const run = d.active.filter(a => a.state === "running"), wait = d.active.filter(a => a.state === "waiting");
+  root.append(el("div", "sum", `${wait.length} waiting · ${run.length} running · ${d.conversations} conversations remembered`));
+  root.append(el("h3", null, "PLACES"));
+  const cap = el("div", "cap"), all = Object.entries(d.backends);
+  const big = all.find(([, b]) => b.kind === "big"), nodes = all.filter(([, b]) => b.kind === "mac"), shared = all.find(([, b]) => b.kind === "shared");
+  if (big) {
+    const [n, b] = big, w = el("span"), cap2 = d.big ? d.big.sub_cap : "?";
+    w.append(slotBar(b.slots, b.inflight), ` ${b.main_inflight} main · ${b.sub_inflight} helper (max ${cap2})`); cap.append(el("span", null, n), w);
+  }
+  if (nodes.length) { const busy = nodes.filter(([, b]) => b.inflight).length, w = el("span"); w.append(slotBar(nodes.length, busy), ` ${busy} of ${nodes.length} busy`); cap.append(el("span", null, "Nodes"), w); }
+  if (shared) { const [n, b] = shared, w = el("span"); w.append(slotBar(b.slots, b.inflight), ` ${SHARED_STATE[b.state] || b.state}`); cap.append(el("span", null, n), w); }
+  const down = all.filter(([, b]) => !b.up && b.kind !== "shared");
+  if (down.length) cap.append(el("span", null, "Down"), el("span", null, down.map(([n]) => n).join(", ")));
+  root.append(cap);
+  root.append(el("h3", null, "WAITING"));
+  if (!wait.length) root.append(el("div", "none", "Nobody is waiting."));
+  wait.forEach(r => root.append(rqRow(d, r, "waiting")));
+  root.append(el("h3", null, "RUNNING"));
+  if (!run.length) root.append(el("div", "none", "Nothing is running through the router."));
+  run.forEach(r => root.append(rqRow(d, r, "running")));
+  const h3 = el("h3", null, "ROUTED RECENTLY"); h3.append(el("span", null, `last ${d.recent.length}`)); root.append(h3);
+  if (!d.recent.length) root.append(el("div", "none", "No requests since the router started."));
+  d.recent.forEach(r => root.append(rqRow(d, r, "done")));
+  root.append(el("h3", null, "WHY REQUESTS WENT WHERE"));
+  const rs = el("div", "rsn"), c = d.counts || {};
+  Object.keys(REASON).filter(k => c[k]).forEach(k => rs.append(el("span", null, REASON[k]), el("b", null, String(c[k]))));
+  ["failover", "preempted", "reject"].filter(k => c[k]).forEach(k => rs.append(el("span", null, { failover: "retried on another machine", preempted: "cut because the owner needed the machine", reject: "rejected" }[k]), el("b", null, String(c[k]))));
+  root.append(rs, el("div", "none", `Counted since the router started. It guesses ${d.chars_per_token} characters per token and corrects itself from the counts it sees.`));
+}
+async function routerTick() {
+  if (!state.side) return;
+  try { const d = await getJSON("/api/router"); state.skew = d.now ? Date.now() / 1000 - d.now : 0; state.router = d; }
+  catch (e) { state.router = { up: false }; }
+  renderSide();
+}
+function setSide(on) {
+  state.side = on; document.body.classList.toggle("side-open", on); $("side").hidden = !on; $("sidebtn").setAttribute("aria-pressed", String(on));
+  try { localStorage.setItem("minifleet.side", on ? "1" : "0"); } catch (e) { /* storage blocked */ }
+  if (on) { renderSide(); routerTick(); }
+}
+$("sidebtn").onclick = () => setSide(!state.side);
+setInterval(routerTick, 1000);
+setSide(state.side);
 </script>
 </body>
 </html>

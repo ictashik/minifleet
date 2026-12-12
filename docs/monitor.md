@@ -76,3 +76,29 @@ machine and the time. Sparklines can be focused with the keyboard.
 **Behaviour:** latest readings every 15 s, history every 60 s and on any range change. LIVE turns into STALE
 (amber) when the newest reading is older than three poll intervals, and into OFFLINE (red) when the page can't
 reach the monitor. All names are inserted with `textContent`. The page makes no external requests.
+
+## Router sidebar
+
+![The monitor with the router sidebar open (demo data)](images/router-sidebar.png)
+
+The **ROUTER** button (top right) opens a panel fed by the router's `/router/status`, through the monitor's own `/api/router`
+so the page makes no cross-origin request. It refreshes every second while it is open.
+
+- **Places:** the big lane's slots in use (main and helper), how many nodes are busy, and the state of a shared machine.
+- **Waiting:** requests in the router's line, with how long each has waited. It turns amber with "!" once a request has waited
+  longer than `spill_wait_s`.
+- **Running:** requests being served now, on which machine, and why it went there.
+- **Routed recently:** the last 60 requests with role, machine, the reason in words, queue and run time, tokens and an average
+  speed, and a short conversation id.
+- **Why requests went where:** a count of every routing reason since the router started.
+
+Outcome carries an icon and a word, never colour alone: done (green check), left the line (amber), failed or rejected (red). If
+the router does not answer, the panel says so instead of showing stale rows. It is closed by default on a narrow screen and
+remembers whether you opened it. The monitor finds the router at `[monitor] router_status_url` (default: the router's own address).
+
+## Temperature limits
+
+The warning and critical temperatures are **80 and 88 °C for NVIDIA GPUs and 105 and 110 °C for Macs**. Apple silicon GPUs run
+at 95-103 °C under full model load with no throttling and no thermal warning from macOS, so one set of limits would report a
+healthy Mac as critical all the time ([field notes](lessons.md#apple-silicon-runs-hot-and-thats-normal)).
+

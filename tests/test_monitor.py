@@ -61,8 +61,15 @@ def test_status_rules(s, level, text):
 
 
 def test_server_down_is_serious_and_worst_issue_wins():
-    s = {"reachable": True, "server": None, "temp": 82}
-    assert status(MAC_HOST, s) == ("serious", "Model server down; Warm (82 °C)")
+    s = {"reachable": True, "server": None, "temp": 106}
+    assert status(MAC_HOST, s) == ("serious", "Model server down; Warm (106 °C)")
+
+
+def test_a_mac_at_full_model_load_is_not_hot():
+    """Apple silicon GPUs run at 95-103 °C under load with no throttling; the same reading on an NVIDIA card is critical."""
+    assert status(MAC_HOST, {"reachable": True, "temp": 98, "server": "0.40"}) == ("good", "OK")
+    assert status(MAC_HOST, {"reachable": True, "temp": 111, "server": "0.40"})[0] == "critical"
+    assert status(LINUX_HOST, {"reachable": True, "temp": 98})[0] == "critical"
 
 
 def test_live_history_buckets(cfg):
@@ -101,3 +108,45 @@ def test_demo_server_end_to_end(demo_url):
         series = hist["hosts"]["mini-02"]
         assert 100 <= len(series["t"]) <= 125 and len(series["power"]) == len(series["t"])
     assert json.load(urllib.request.urlopen(demo_url + "/api/history?range=bogus"))["range"] == "6h"
+
+
+def test_router_feed_is_passed_through_and_reports_down_when_the_router_is_not_there(cfg, tmp_path):
+    import http.server
+
+    payload = {"now": 1.0, "active": [], "recent": [], "backends": {}, "waiting": [], "conversations": 0, "counts": {}}
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            data = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    fake = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=fake.serve_forever, daemon=True).start()
+    src = LiveSource(cfg)
+    srv = MonitorServer(("127.0.0.1", 0), src)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{srv.server_address[1]}/api/router"
+    try:
+        src.router_url = "http://127.0.0.1:9/router/status"  # nothing listens there
+        assert json.load(urllib.request.urlopen(url)) == {"up": False}
+        src._router = (0.0, None)
+        src.router_url = f"http://127.0.0.1:{fake.server_address[1]}/router/status"
+        got = json.load(urllib.request.urlopen(url))
+        assert got["up"] is True and got["conversations"] == 0
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        fake.shutdown()
+        fake.server_close()
+
+
+def test_demo_has_router_data_for_the_sidebar(demo_url):
+    d = json.load(urllib.request.urlopen(demo_url + "/api/router"))
+    assert d["up"] and d["recent"] and {b["kind"] for b in d["backends"].values()} == {"big", "mac"}
+

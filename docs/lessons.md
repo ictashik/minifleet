@@ -127,6 +127,13 @@ Result on a 24 GB M4 with a 64k context: writes **22-24 tokens/s** and reads **1
 prompts included. Five Macs at once wrote 118 tokens/s in total. Set the three environment variables in
 `[defaults] serve_env` (see the example config).
 
+## Apple Silicon runs hot, and that's normal
+
+Under full model load the M4 GPUs sit at **95-103 °C** with the fans around 1,000 of 4,900 rpm and no thermal or
+performance warning from macOS; writing speed did not drop during the run. NVIDIA cards you may also monitor
+are fine at 80 °C. A monitor that uses one temperature limit for both reports a healthy Mac as critical all the
+time, so the monitor has separate limits for Macs (warning at 105 °C, critical at 110 °C).
+
 ## Small things that cost time
 
 - **zsh is the macOS login shell, and it fails on an unmatched glob** (`no matches found: blobs/sha256-*`).

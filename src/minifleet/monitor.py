@@ -181,6 +181,12 @@ def poll(h: dict, kit_dir: str, control: str | None) -> dict:
     return parse(h, dict(line.split("=", 1) for line in p.stdout.splitlines() if "=" in line))
 
 
+# (warning, critical) in °C. Apple silicon GPUs sit at 95-103 °C under full model load with no throttling, so a Mac
+# needs its own limits; the NVIDIA defaults would report a healthy Mac as critical all the time.
+TEMP_LIMITS = {"mac": (105, 110)}
+TEMP_LIMITS_DEFAULT = (80, 88)
+
+
 def status(h: dict, s: dict) -> tuple[str, str]:
     """Overall state of one machine: (level, text). Levels: good, warning, serious, critical."""
     if not s or not s.get("reachable"):
@@ -195,9 +201,10 @@ def status(h: dict, s: dict) -> tuple[str, str]:
             issues.append(("warning", f"Disk low ({free:.0f} GB free, {100 - pct:.0f}% used)"))
     t = s.get("temp")
     if t is not None:
-        if t >= 88:
+        warm, hot = TEMP_LIMITS.get(h.get("kind"), TEMP_LIMITS_DEFAULT)
+        if t >= hot:
             issues.append(("critical", f"Hot ({t:.0f} °C)"))
-        elif t >= 80:
+        elif t >= warm:
             issues.append(("warning", f"Warm ({t:.0f} °C)"))
     if (s.get("mem_used_pct") or 0) >= 95:
         issues.append(("warning", "Memory almost full"))
@@ -230,6 +237,8 @@ class LiveSource:
         self.db_path = cfg.monitor_db
         self.kit_dir = cfg.remote_dir
         self.pool_url = cfg.pool_status_url
+        self.router_url = cfg.router_status_url
+        self._router: tuple[float, dict | None] = (0.0, None)
         self.control = control_path()
         self.latest_by_host: dict[str, dict] = {}
         self.pool: dict = {}
@@ -243,6 +252,19 @@ class LiveSource:
         c.execute("CREATE INDEX IF NOT EXISTS samples_host_ts ON samples (host, ts)")
         c.execute("CREATE INDEX IF NOT EXISTS samples_ts ON samples (ts)")
         return c
+
+    def router_status(self) -> dict | None:
+        """The router's live view (waiting line, running requests, recent routes), cached for half a second for the sidebar."""
+        t, cached = self._router
+        if time.time() - t < 0.5:
+            return cached
+        try:
+            with urllib.request.urlopen(self.router_url, timeout=2) as r:
+                value = json.load(r)
+        except Exception:
+            value = None
+        self._router = (time.time(), value)
+        return value
 
     def pool_status(self) -> dict | None:
         if not self.pool_url:
@@ -337,6 +359,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
             body = {"interval": src.interval, "retention_days": src.retention_days, "now": int(time.time()),
                     "demo": src.demo, "version": __version__, **src.latest()}
             return self.send(200, json.dumps(body), "application/json")
+        if url.path == "/api/router":
+            st = src.router_status()
+            return self.send(200, json.dumps({**st, "up": True} if st else {"up": False}), "application/json")
         if url.path == "/api/history":
             rng = urllib.parse.parse_qs(url.query).get("range", ["6h"])[0]
             rng = rng if rng in RANGES else "6h"
